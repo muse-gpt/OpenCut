@@ -39,3 +39,7 @@ jobs:
         run: node projects/packages/open-cut/dist/cli.js render projects/films/promotional/chart-demo.ts --out chart-demo.mp4
       - if: matrix.os == 'windows-latest'
         run: node projects/packages/open-cut/dist/cli.js verify projects/films/promotional/chart-demo.ts --out chart-demo.mp4 --json
+      # The codec-dependent media acceptance suites reopen delivered files
+      # through the platform decoder, so they run on Windows only.
+      - if: matrix.os == 'windows-latest'
+        run: cargo test -p opencut-acceptance

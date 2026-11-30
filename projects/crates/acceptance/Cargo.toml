@@ -1,0 +1,18 @@
+[package]
+name = "opencut-acceptance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Codec-dependent media acceptance suites, run downstream on Windows"
+
+[dependencies]
+media-codec = { workspace = true }
+media-harness = { workspace = true }
+media-image = { workspace = true }
+media-render = { workspace = true }
+media-scene = { workspace = true }
+media-types = { workspace = true }
+serde_json = { workspace = true }
