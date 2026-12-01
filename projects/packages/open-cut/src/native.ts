@@ -8,8 +8,6 @@
  */
 import { createRequire } from 'node:module';
 import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 
@@ -405,14 +403,13 @@ const PLATFORM_KEY = `${process.platform}-${process.arch}`;
 const PLATFORM_PACKAGE = `@wae/open-cut-${PLATFORM_KEY}`;
 
 /**
- * Specifiers to try: optional env override, the platform package (via
- * `package.json#main`), then the sibling checkout package directory.
+ * Specifiers to try: optional env override, then the platform package. The
+ * platform package is resolved by the module loader, never guessed from the
+ * checkout layout, so pnpm/npm hoisting stays free to change.
  */
 export function nativeCandidates(): string[] {
     const override = process.env.OPEN_CUT_NATIVE;
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const localPackage = path.resolve(here, '..', '..', `open-cut-${PLATFORM_KEY}`);
-    const packages = [PLATFORM_PACKAGE, localPackage];
+    const packages = [PLATFORM_PACKAGE];
     return override ? [override, ...packages] : packages;
 }
 
