@@ -10,9 +10,14 @@ description = "Codec-dependent media acceptance suites, run downstream on Window
 
 [dependencies]
 media-codec = { workspace = true }
+media-gpu = { workspace = true }
 media-harness = { workspace = true }
 media-image = { workspace = true }
+media-motion = { workspace = true }
+media-post = { workspace = true }
+media-raster = { workspace = true }
 media-render = { workspace = true }
 media-scene = { workspace = true }
 media-types = { workspace = true }
+geometry = { workspace = true }
 serde_json = { workspace = true }

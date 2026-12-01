@@ -26,6 +26,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: pnpm install
       - run: pnpm run build
+      # Detailed media regressions migrated out of boost.rs. The scene, motion,
+      # types, harness and shader-manifest suites run on every host; GPU parity
+      # runs only where a real adapter exists (the Windows full run below).
+      - name: Detailed media acceptance
+        run: cargo test -p opencut-acceptance --test gpu_shader_manifest --test harness --test types_digest --test types_time --test motion_anim --test motion_track --test motion_time --test motion_id --test scene_scene --test scene_design --test scene_subtitle --test scene_production
       # Loading the addon and validating a production is the cross-platform
       # gate: the scene contract and the painter run on every host.
       - run: node projects/packages/open-cut/dist/cli.js validate projects/films/promotional/design-tokens.ts
