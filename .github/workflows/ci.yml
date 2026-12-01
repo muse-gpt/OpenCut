@@ -24,6 +24,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: acceptance
+          cache-on-failure: true
       - run: pnpm install
       - run: pnpm run build
       # Detailed media regressions migrated out of boost.rs. The scene, motion,
