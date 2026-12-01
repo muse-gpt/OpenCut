@@ -1202,6 +1202,7 @@ name = "opencut-acceptance"
 version = "0.0.1"
 dependencies = [
  "geometry",
+ "media-audio",
  "media-codec",
  "media-gpu",
  "media-harness",
@@ -1212,6 +1213,7 @@ dependencies = [
  "media-render",
  "media-scene",
  "media-types",
+ "media-voice",
  "serde_json",
 ]
 
