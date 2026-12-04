@@ -30,6 +30,8 @@ fn build(ctx: CallContext) -> Result<JsValue> {
             "version": env!("CARGO_PKG_VERSION"),
             "sourceRev": env!("OPEN_CUT_SOURCE_REV"),
             "dirty": env!("OPEN_CUT_SOURCE_DIRTY") == "true",
+            "mediaRev": env!("OPEN_CUT_MEDIA_REV"),
+            "mediaSource": env!("OPEN_CUT_MEDIA_SOURCE"),
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
         }),
     )
@@ -371,7 +373,15 @@ fn inspect_delivery(ctx: CallContext) -> Result<JsValue> {
         .ok_or_else(|| Error::new("inspectDelivery requires an options object"))?;
     let path = arg.get_named("path")?.as_string()?;
     let probes = optional_u32(arg, "probes")?.unwrap_or(8).max(2) as usize;
-    let mut report = media::render::inspect_delivery(std::path::Path::new(&path), probes, media::types::SAMPLE_RATE).map_err(core_error)?;
+    let gate = match optional_f32(arg, "loudnessTargetLufs")? {
+        Some(target_lufs) => Some(media::render::LoudnessGate {
+            target_lufs,
+            tolerance_lu: optional_f32(arg, "loudnessToleranceLu")?.unwrap_or(1.0),
+            max_true_peak_db: optional_f32(arg, "maxTruePeakDb")?.unwrap_or(-1.0),
+        }),
+        None => None,
+    };
+    let mut report = media::render::inspect_delivery(std::path::Path::new(&path), probes, media::types::SAMPLE_RATE, gate).map_err(core_error)?;
     if let Some(expected) = optional_f32(arg, "expectedSeconds")? {
         let tolerance = optional_f32(arg, "toleranceSeconds")?.unwrap_or(0.5);
         if let Some(suspect) = report.duration_suspect(expected as f64, tolerance as f64) {
@@ -1204,14 +1214,35 @@ fn to_json(stats: &RenderStats) -> serde_json::Value {
         "limiter": stats.limiter.map(|limiter| json!({
             "max_reduction_db": limiter.max_reduction_db,
             "output_peak_db": limiter.output_peak_db,
+            "output_true_peak_db": limiter.output_true_peak_db,
             "limited": limiter.limited,
+            "iterations": limiter.iterations,
         })),
         "loudness": stats.loudness.map(|loudness| json!({
             "target_lufs": loudness.target_lufs,
-            "measured_lufs": loudness.measured_lufs,
-            "achieved_lufs": loudness.achieved_lufs,
+            "pcm_before_lufs": loudness.pcm_before_lufs,
+            "pcm_after_lufs": loudness.pcm_after_lufs,
             "gain_db": loudness.gain_db,
+            "iterations": loudness.iterations,
         })),
+        "timings": json!({
+            "audio_micros": stats.timings.audio_micros,
+            "paint_micros": stats.timings.paint_micros,
+            "prepare_micros": stats.timings.prepare_micros,
+            "upload_micros": stats.timings.upload_micros,
+            "dispatch_micros": stats.timings.dispatch_micros,
+            "readback_micros": stats.timings.readback_micros,
+            "post_micros": stats.timings.post_micros,
+            "encode_micros": stats.timings.encode_micros,
+            "total_micros": stats.timings.total_micros,
+        }),
+        "recovered": stats.recovered.iter().map(|failure| json!({
+            "stage": failure.stage,
+            "op": failure.op,
+            "hresult": failure.hresult,
+            "device_removed": failure.device_removed,
+            "message": failure.message,
+        })).collect::<Vec<_>>(),
         "optionalMissing": stats.optional_missing,
     })
 }

@@ -27,8 +27,8 @@ fn render_solid(color: &str, name: &str) -> PathBuf {
 
 #[test]
 fn mean_luma_reads_the_expected_range() {
-    let black = inspect_delivery(&render_solid("#000000", "luma-black.mp4"), 2, 44_100).expect("inspect black");
-    let white = inspect_delivery(&render_solid("#ffffff", "luma-white.mp4"), 2, 44_100).expect("inspect white");
+    let black = inspect_delivery(&render_solid("#000000", "luma-black.mp4"), 2, 44_100, None).expect("inspect black");
+    let white = inspect_delivery(&render_solid("#ffffff", "luma-white.mp4"), 2, 44_100, None).expect("inspect white");
     assert!(!black.samples.is_empty() && !white.samples.is_empty());
     assert!(black.samples.iter().all(|sample| sample.mean_luma < 0.05), "black delivery: {:?}", black.samples);
     assert!(white.samples.iter().all(|sample| sample.mean_luma > 0.90), "white delivery: {:?}", white.samples);

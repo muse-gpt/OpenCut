@@ -5,6 +5,8 @@
 
 use std::process::Command;
 
+use serde_json::Value;
+
 fn git(args: &[&str]) -> Option<String> {
     let output = Command::new("git").args(args).current_dir(env!("CARGO_MANIFEST_DIR")).output().ok()?;
     if !output.status.success() {
@@ -22,6 +24,55 @@ fn main() {
     println!("cargo:rerun-if-changed=../../Cargo.lock");
     let revision = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
     let dirty = git(&["status", "--porcelain"]).is_some_and(|status| !status.is_empty());
+    let (media_revision, media_source) = media_provenance();
     println!("cargo:rustc-env=OPEN_CUT_SOURCE_REV={revision}");
     println!("cargo:rustc-env=OPEN_CUT_SOURCE_DIRTY={dirty}");
+    println!("cargo:rustc-env=OPEN_CUT_MEDIA_REV={media_revision}");
+    println!("cargo:rustc-env=OPEN_CUT_MEDIA_SOURCE={media_source}");
+}
+
+/// Resolve the exact `media` package Cargo compiled, including a local patch.
+///
+/// A manifest pin alone is not enough: the ignored development overlay replaces
+/// git sources with a live checkout. Metadata reports that distinction instead
+/// of letting an addon claim a revision it did not build.
+fn media_provenance() -> (String, String) {
+    let output = Command::new("cargo")
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output();
+    let Ok(output) = output
+    else {
+        return ("unknown".to_string(), "cargo-metadata-unavailable".to_string());
+    };
+    if !output.status.success() {
+        return ("unknown".to_string(), "cargo-metadata-failed".to_string());
+    }
+    let Ok(metadata) = serde_json::from_slice::<Value>(&output.stdout)
+    else {
+        return ("unknown".to_string(), "cargo-metadata-invalid".to_string());
+    };
+    let Some(packages) = metadata["packages"].as_array()
+    else {
+        return ("unknown".to_string(), "cargo-metadata-invalid".to_string());
+    };
+    for package in packages {
+        if package["name"] != "media" {
+            continue;
+        }
+        let source = package["source"].as_str().unwrap_or("path");
+        if let Some(rev) = source.split("rev=").nth(1).and_then(|rest| rest.split(['#', '&']).next()) {
+            return (rev.to_string(), source.to_string());
+        }
+        let manifest = package["manifest_path"].as_str().unwrap_or_default();
+        if let Some(root) = manifest.split("/projects/media/media/").next() {
+            if let Some(output) = Command::new("git").args(["rev-parse", "HEAD"]).current_dir(root).output().ok().filter(|o| o.status.success()) {
+                if let Ok(rev) = String::from_utf8(output.stdout) {
+                    return (rev.trim().to_string(), format!("path:{root}"));
+                }
+            }
+        }
+        return ("unknown".to_string(), source.to_string());
+    }
+    ("unknown".to_string(), "media-package-missing".to_string())
 }

@@ -146,8 +146,8 @@ fn a_limiter_ceiling_changes_the_delivered_bed_and_is_reported() {
     assert!(level.peak_db <= -1.0 + 1e-2, "the report describes the limited bed: {}", level.peak_db);
 }
 
-/// A loudness target moves the bed toward the target and reports both the
-/// measured value and what the delivered samples achieve.
+/// A loudness target moves the bed toward the target and reports the PCM
+/// before/after values. Encoded-file acceptance is a separate delivery gate.
 #[test]
 fn a_loudness_target_normalizes_the_bed_and_reports_both_values() {
     let dir = dir("loudness");
@@ -158,13 +158,30 @@ fn a_loudness_target_normalizes_the_bed_and_reports_both_values() {
         "audio": { "bgm": { "volume": 0.15, "mood": "pad" } }
     });
     let out = dir.join("normalized.mp4");
-    let options = RenderOptions { loudness_target_lufs: Some(-18.0), ..Default::default() };
+    let options = RenderOptions { loudness_target_lufs: Some(-18.0), limiter_ceiling_db: Some(-1.0), ..Default::default() };
     let stats = render_project_with(&project.to_string(), &out, &options, &mut |_, _| {}).expect("render");
     let loudness = stats.loudness.expect("a requested target reports its numbers");
     assert!((loudness.target_lufs + 18.0).abs() < 0.01);
     assert!(loudness.gain_db > 0.0, "the quiet bed is gained up: {}", loudness.gain_db);
-    assert!((loudness.achieved_lufs + 18.0).abs() < 1.5, "{}", loudness.achieved_lufs);
-    assert!((loudness.achieved_lufs - loudness.measured_lufs - loudness.gain_db).abs() < 1.0);
+    assert!((loudness.pcm_after_lufs + 18.0).abs() < 1.5, "{}", loudness.pcm_after_lufs);
+    assert!((loudness.pcm_after_lufs - loudness.pcm_before_lufs - loudness.gain_db).abs() < 1.5);
+
+    let delivered = media_render::inspect_delivery(
+        &out,
+        6,
+        media_types::SAMPLE_RATE,
+        Some(media_render::LoudnessGate { target_lufs: -18.0, tolerance_lu: 2.0, max_true_peak_db: -1.0 }),
+    )
+    .expect("inspect encoded delivery");
+    assert!(delivered.loudness_violations.is_empty(), "{:?}", delivered.loudness_violations);
+    let audio = delivered.audio.as_ref().expect("aac track");
+    assert_eq!(audio.channels, 2);
+    assert_eq!(audio.true_peak_method, "oversampled-8x");
+    assert!((audio.integrated_lufs + 18.0).abs() < 2.0, "encoded loudness: {}", audio.integrated_lufs);
+    let wrong_target = media_render::LoudnessGate { target_lufs: -30.0, tolerance_lu: 0.5, max_true_peak_db: -1.0 };
+    assert!(delivered.loudness_violations(&wrong_target).iter().any(|v| v.contains("LUFS")), "a wrong loudness target must fail");
+    let impossible_peak = media_render::LoudnessGate { target_lufs: -18.0, tolerance_lu: 2.0, max_true_peak_db: -30.0 };
+    assert!(delivered.loudness_violations(&impossible_peak).iter().any(|v| v.contains("true peak")));
 }
 
 // --------------------------------------------------------------- end to end --
@@ -304,8 +321,8 @@ fn sfx_bed_is_audible_deterministic_and_lowers_from_wire_json() {
     for (at, name) in [(10usize, "whoosh"), (60, "impact")] {
         let start = at * sr / 30;
         let end = (start + sr / 4).min(a.len() / 2);
-        let peak = a[start * 2..end * 2].iter().fold(0i16, |m, s| m.max(s.abs()));
-        assert!(peak > 200, "{name} region silent: peak {peak}");
+        let peak = a[start * 2..end * 2].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 200.0 / 32_767.0, "{name} region silent: peak {peak}");
     }
     let bad = serde_json::json!({
         "width": 64, "height": 64, "fps": 30, "duration_frames": 10,
@@ -356,8 +373,8 @@ fn voice_bed_is_synthesized_from_wire_json() {
     let bed = media_audio::build_audio(&plan, &mut media, media_codec::DecodeLimits::unbounded()).expect("bed");
     let start = 15 * plan.sample_rate as usize / 30;
     let end = (start + plan.sample_rate as usize / 2).min(bed.len() / 2);
-    let peak = bed[start * 2..end * 2].iter().fold(0i16, |m, s| m.max(s.abs()));
-    assert!(peak > 200, "voice region silent: peak {peak}");
+    let peak = bed[start * 2..end * 2].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak > 200.0 / 32_767.0, "voice region silent: peak {peak}");
 }
 
 /// Drums and instruments are authored in the film audio bed: a groove and
@@ -383,8 +400,8 @@ fn instrument_notes_and_grooves_lower_from_wire_json() {
     assert_eq!(plan.patterns[0].at_frames, 0);
     let mut media = media_codec::MediaLibrary::new();
     let bed = media_audio::build_audio(&plan, &mut media, media_codec::DecodeLimits::unbounded()).expect("bed");
-    let peak = bed.iter().fold(0i16, |a, s| a.max(s.abs()));
-    assert!(peak > 500, "drums and bass must be audible: {peak}");
+    let peak = bed.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 500.0 / 32_767.0, "drums and bass must be audible: {peak}");
     // 未知乐器必须显式报错，不能静默丢弃。
     let bad = serde_json::json!({
         "width": 64, "height": 64, "fps": 30, "duration_frames": 10,

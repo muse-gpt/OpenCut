@@ -15,3 +15,6 @@ crate-type = ["cdylib"]
 media = { workspace = true, features = ["gpu-wgsl"] }
 serde_json = { workspace = true }
 wae = { workspace = true }
+
+[build-dependencies]
+serde_json = { workspace = true }
