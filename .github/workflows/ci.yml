@@ -22,7 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+          # Lockfiles are intentionally not tracked (see .gitignore). pnpm
+          # install resolves the workspace, but setup-node's pnpm cache still
+          # requires a lockfile, so dependency caching is disabled here.
+          cache: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
