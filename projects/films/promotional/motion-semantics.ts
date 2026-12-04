@@ -40,13 +40,13 @@ const film = new Film({
             map: {
                 kind: 'stops',
                 stops: [
-                    { at: 0, color: '#05070d' },
-                    { at: 0.42, color: '#0b1424' },
-                    { at: 0.72, color: '#182a45' },
+                    { at: 0, color: '#0a1020' },
+                    { at: 0.42, color: '#101f36' },
+                    { at: 0.72, color: '#23405f' },
                     { at: 1, color: '#f2dfbd' },
                 ],
             },
-            adjustments: { contrast: 0.08, saturation: -0.08, temperature: -0.03 },
+            adjustments: { exposure: 0.2, contrast: 0.08, saturation: -0.08, temperature: -0.03 },
         },
     },
 });
