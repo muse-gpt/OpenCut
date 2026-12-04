@@ -64,6 +64,9 @@ export interface Animated {
     y?: Track<number>;
     opacity?: Track<number>;
     progress?: Track<number>;
+    scale?: Track<number>;
+    rotate?: Track<number>;
+    blur?: Track<number>;
     follow?: Follow;
 }
 
@@ -99,6 +102,10 @@ export type ItemBody =
           lineHeight?: number | null;
           typing?: number | null;
           glow?: string | null;
+          /** Extra letter spacing in design pixels. */
+          tracking?: number;
+          /** Styled character ranges; indices count Unicode scalar values. */
+          spans?: TextSpan[];
       }
     | {
           kind: 'code';
@@ -128,6 +135,8 @@ export type ItemBody =
           suffix?: string | null;
           decimals?: number;
           ease?: Ease;
+          /** Duration of the count-up in frames. */
+          countDur?: number;
           fadeIn?: number;
           fadeOut?: number;
       }
@@ -159,6 +168,7 @@ export type ItemBody =
           color: string;
           radius?: number;
           stroke?: number | null;
+          opacity?: number;
           fadeIn?: number;
           fadeOut?: number;
       }
@@ -335,9 +345,16 @@ export interface Component {
     items: Item[];
 }
 
+export interface TextSpan {
+    start: number;
+    end: number;
+    color?: string;
+    bold?: boolean;
+}
+
 export interface BgmSpec {
     volume?: number;
-    mood?: string;
+    mood?: 'pad';
 }
 
 export interface NarrationSpec {
@@ -470,6 +487,10 @@ export interface AudioClipSpec {
     dur?: number | null;
     offsetFrames?: number;
     volume?: number;
+    /** Fade-in duration in frames. */
+    fadeIn?: number;
+    /** Fade-out duration in frames. */
+    fadeOut?: number;
     /** Imported audio must decode unless the author declares it optional. */
     required?: boolean;
 }
@@ -488,9 +509,19 @@ export interface AudioSpec {
     clips?: AudioClipSpec[];
 }
 
+export type TransitionKind = 'crossfade' | 'iris-wipe' | 'slices-wipe' | 'flash';
+
+export interface SceneTransition {
+    kind: TransitionKind;
+    frames: number;
+    ease?: Ease;
+}
+
 export interface Scene {
+    id?: string;
     start: number;
     duration: number;
+    transition?: SceneTransition;
     background?: Background;
     items?: Item[];
     camera?: Camera | null;
@@ -529,10 +560,60 @@ export interface CameraKey {
     ease?: Ease;
 }
 
+export interface Adjustments {
+    exposure: number;
+    brightness: number;
+    contrast: number;
+    saturation: number;
+    temperature: number;
+    blur: number;
+}
+
+export type EffectSpec =
+    | { kind: 'blur'; amount: number }
+    | { kind: 'bloom'; threshold?: number; intensity?: number }
+    | { kind: 'chroma'; amount: number }
+    | { kind: 'displace'; amount: number; frequency: number; speed: number }
+    | { kind: 'sweep'; angle: number; speed: number; width: number; color: string; strength: number }
+    | { kind: 'grain'; strength: number; density: number }
+    | {
+          kind: 'particles';
+          count: number;
+          seed: number;
+          color: string;
+          size: number;
+          speed: number;
+          drift: number;
+          twinkle: number;
+      }
+    | {
+          kind: 'beams';
+          count: number;
+          seed: number;
+          color: string;
+          origin?: [number, number];
+          strength?: number;
+          sway?: number;
+      };
+
+export type GradeMap =
+    | { kind: 'identity' }
+    | { kind: 'stops'; stops: Array<{ at: number; color: string }> }
+    | { kind: 'strip'; src: string };
+
+export interface GradeSpec {
+    map?: GradeMap;
+    mix?: number;
+    adjustments?: Partial<Adjustments>;
+}
+
 /** Film-level visual controls. An omitted effect is off, not a house default. */
 export interface PostSpec {
     /** Corner darkening 0..=1; omit for none. */
     vignette?: number;
+    stack?: { effects: EffectSpec[] };
+    grade?: GradeSpec;
+    scope?: 'world' | 'output';
 }
 
 /** Explicit font files, one per face. */

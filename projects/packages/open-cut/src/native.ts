@@ -42,30 +42,50 @@ export interface RenderResult {
     limiter: LimiterStats | null;
     /** What loudness normalization did; `null` when no target was requested. */
     loudness: LoudnessStats | null;
+    /** Wall time spent in each render stage, in microseconds. */
+    timings: RenderTimings;
+    /** GPU device failures recovered by reopening the device. */
+    recovered: RecoveredFailure[];
     /** Declared optional resources that stayed empty. */
     optionalMissing: string[];
 }
 
-/** Report of one loudness normalization pass. */
+export interface RenderTimings {
+    audio_micros: number;
+    paint_micros: number;
+    prepare_micros: number;
+    upload_micros: number;
+    dispatch_micros: number;
+    readback_micros: number;
+    post_micros: number;
+    encode_micros: number;
+    total_micros: number;
+}
+
+export interface RecoveredFailure {
+    stage: string;
+    op: string | null;
+    hresult: string | null;
+    device_removed: string | null;
+    message: string;
+}
+
+/** Report of one loudness normalization pass on the pre-encode PCM bed. */
 export interface LoudnessStats {
-    /** Requested integrated loudness in LUFS. */
     target_lufs: number;
-    /** Loudness measured before any gain. */
-    measured_lufs: number;
-    /** Loudness measured after the gain was applied. */
-    achieved_lufs: number;
-    /** Gain that was applied, in dB. */
+    pcm_before_lufs: number;
+    pcm_after_lufs: number;
     gain_db: number;
+    iterations: number;
 }
 
 /** Report of one delivery limiter pass. */
 export interface LimiterStats {
-    /** Deepest gain reduction applied, in dB (negative or zero). */
     max_reduction_db: number;
-    /** Peak of the limited output, in dBFS. */
     output_peak_db: number;
-    /** Samples that pulled the gain down. */
+    output_true_peak_db: number;
     limited: number;
+    iterations: number;
 }
 
 /** Peak, RMS and clipping facts for one mixed audio bed. */
@@ -135,6 +155,10 @@ export interface BuildInfo {
     version: string;
     sourceRev: string;
     dirty: boolean;
+    /** Revision of the `media` package Cargo actually compiled. */
+    mediaRev: string;
+    /** Git source or local path overlay used for that package. */
+    mediaSource: string;
     profile: string;
 }
 
@@ -307,15 +331,15 @@ export interface SampleReport {
 /** Audio facts measured from the delivered file. */
 export interface DeliveryAudio {
     sample_rate: number;
+    channels: number;
     frames: number;
     seconds: number;
     peak_db: number;
     rms_db: number;
     clipped: number;
-    /** Gated integrated loudness in LUFS. */
     integrated_lufs: number;
-    /** Interpolated true peak in dBFS. */
     true_peak_db: number;
+    true_peak_method: string;
 }
 
 /** What the decoder sees when a delivered file is reopened. */
@@ -329,6 +353,8 @@ export interface DeliveryReport {
     span_seconds: number | null;
     /** Advisory findings; empty means nothing looked wrong. */
     suspects: string[];
+    /** Encoded-audio gate failures; empty without a gate or on a pass. */
+    loudness_violations: string[];
 }
 
 /** One asset as found relative to the archive root. */
@@ -394,6 +420,9 @@ export interface NativeBinding {
         toleranceSeconds?: number;
         expectedWidth?: number;
         expectedHeight?: number;
+        loudnessTargetLufs?: number;
+        loudnessToleranceLu?: number;
+        maxTruePeakDb?: number;
     }): DeliveryReport;
     checkArchive(options: { root: string; production: string }): ArchiveReport;
     renderWithSubtitles(options: { project: string; production: string; out: string } & SubtitleStyle & Pick<RenderOptions, 'compositor'>): RenderResult;

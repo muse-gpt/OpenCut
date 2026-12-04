@@ -55,6 +55,10 @@ export type {
     ProductionReport,
     RenderOptions,
     RenderResult,
+    RenderTimings,
+    RecoveredFailure,
+    LoudnessStats,
+    LimiterStats,
     SceneSpan,
     StoryboardCell,
     StoryboardOptions,
@@ -98,7 +102,14 @@ export function assetDigest(path: string): AssetDigest {
  * scene is reported, not failed. Pass `expectedSeconds` to also compare the
  * measured length with the length the project declares.
  */
-export function inspectDelivery(path: string, probes = 8, expectedSeconds?: number, toleranceSeconds = 0.5, expectedSize?: { width: number; height: number }): DeliveryReport {
+export function inspectDelivery(
+    path: string,
+    probes = 8,
+    expectedSeconds?: number,
+    toleranceSeconds = 0.5,
+    expectedSize?: { width: number; height: number },
+    loudnessGate?: { targetLufs: number; toleranceLu?: number; maxTruePeakDb?: number },
+): DeliveryReport {
     return native.inspectDelivery({
         path,
         probes,
@@ -106,6 +117,9 @@ export function inspectDelivery(path: string, probes = 8, expectedSeconds?: numb
         toleranceSeconds,
         expectedWidth: expectedSize?.width,
         expectedHeight: expectedSize?.height,
+        loudnessTargetLufs: loudnessGate?.targetLufs,
+        loudnessToleranceLu: loudnessGate?.toleranceLu,
+        maxTruePeakDb: loudnessGate?.maxTruePeakDb,
     });
 }
 

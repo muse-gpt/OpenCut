@@ -1042,6 +1042,22 @@ if (command === 'inspect') {
     if (sizeArg !== undefined && size === null) {
         fail(`--expect-size must be WIDTHxHEIGHT, got ${sizeArg}`, 2);
     }
+    const lufsArg = flag(args, '--lufs');
+    const targetLufs = lufsArg === undefined ? undefined : Number(lufsArg);
+    if (targetLufs !== undefined && (!Number.isFinite(targetLufs) || targetLufs > 0)) {
+        fail(`--lufs must be a negative LUFS target, got ${lufsArg}`, 2);
+    }
+    const toleranceArg = flag(args, '--lufs-tolerance');
+    const toleranceLu = toleranceArg === undefined ? 1 : Number(toleranceArg);
+    if (!Number.isFinite(toleranceLu) || toleranceLu < 0) {
+        fail(`--lufs-tolerance must be non-negative, got ${toleranceArg}`, 2);
+    }
+    const peakArg = flag(args, '--max-true-peak');
+    const maxTruePeakDb = peakArg === undefined ? -1 : Number(peakArg);
+    if (!Number.isFinite(maxTruePeakDb) || maxTruePeakDb > 0) {
+        fail(`--max-true-peak must be a non-positive dBTP ceiling, got ${peakArg}`, 2);
+    }
+    const gate = targetLufs === undefined ? undefined : { targetLufs, toleranceLu, maxTruePeakDb };
     let report: ReturnType<typeof inspectDelivery>;
     try {
         report = inspectDelivery(
@@ -1050,14 +1066,16 @@ if (command === 'inspect') {
             expected,
             0.5,
             size === null || size === undefined ? undefined : { width: Number(size[1]), height: Number(size[2]) },
+            gate,
         );
     }
     catch (error) {
         fail(error instanceof Error ? error.message : String(error), 1);
     }
+    const failed = report.suspects.length + report.loudness_violations.length > 0;
     if (args.includes('--json')) {
         console.log(JSON.stringify(report, null, 2));
-        process.exit(args.includes('--strict') && report.suspects.length > 0 ? 1 : 0);
+        process.exit(args.includes('--strict') && failed ? 1 : 0);
     }
     console.log(`inspected ${report.path} [${report.width}x${report.height}]`);
     for (const sample of report.samples) {
@@ -1074,7 +1092,10 @@ if (command === 'inspect') {
     for (const suspect of report.suspects) {
         console.log(`  suspect: ${suspect}`);
     }
-    process.exit(args.includes('--strict') && report.suspects.length > 0 ? 1 : 0);
+    for (const violation of report.loudness_violations) {
+        console.log(`  loudness FAIL: ${violation}`);
+    }
+    process.exit(args.includes('--strict') && failed ? 1 : 0);
 }
 
 if (command === 'archive') {
@@ -1245,13 +1266,20 @@ if (stats.audioLevel) {
 }
 if (stats.limiter) {
     console.log(
-        `limiter: peak ${stats.limiter.output_peak_db.toFixed(1)} dBFS, reduction ${stats.limiter.max_reduction_db.toFixed(1)} dB on ${stats.limiter.limited} sample(s)`,
+        `limiter: sample peak ${stats.limiter.output_peak_db.toFixed(1)} dBFS, true peak ${stats.limiter.output_true_peak_db.toFixed(1)} dBTP, reduction ${stats.limiter.max_reduction_db.toFixed(1)} dB on ${stats.limiter.limited} sample(s)`,
     );
 }
 if (stats.loudness) {
     console.log(
-        `loudness: ${stats.loudness.measured_lufs.toFixed(1)} -> ${stats.loudness.achieved_lufs.toFixed(1)} LUFS (target ${stats.loudness.target_lufs.toFixed(1)}, gain ${stats.loudness.gain_db.toFixed(1)} dB)`,
+        `pcm loudness: ${stats.loudness.pcm_before_lufs.toFixed(1)} -> ${stats.loudness.pcm_after_lufs.toFixed(1)} LUFS (target ${stats.loudness.target_lufs.toFixed(1)}, gain ${stats.loudness.gain_db.toFixed(1)} dB); inspect the encoded file for delivery acceptance`,
     );
+}
+console.log(
+    `timings: total ${(stats.timings.total_micros / 1e6).toFixed(1)}s, paint ${(stats.timings.paint_micros / 1e6).toFixed(1)}s, post ${(stats.timings.post_micros / 1e6).toFixed(1)}s, encode ${(stats.timings.encode_micros / 1e6).toFixed(1)}s` +
+        (stats.timings.dispatch_micros > 0 ? `, gpu dispatch ${(stats.timings.dispatch_micros / 1e6).toFixed(1)}s, readback ${(stats.timings.readback_micros / 1e6).toFixed(1)}s` : ''),
+);
+for (const failure of stats.recovered) {
+    console.log(`gpu recovered at ${failure.stage}${failure.op ? `/${failure.op}` : ''}: ${failure.message}${failure.hresult ? ` [${failure.hresult}]` : ''}${failure.device_removed ? ` removed=${failure.device_removed}` : ''}`);
 }
 for (const scene of stats.scenes) {
     console.log(`scene ${scene.id}: frames ${scene.range[0]}..${scene.range[1]}${scene.rendered ? '' : ' (not written)'}`);

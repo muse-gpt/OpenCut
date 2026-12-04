@@ -23,6 +23,7 @@ import type {
     TaskPlan,
 } from './native.js';
 import type {
+    Adjustments,
     Animated,
     AudioSpec,
     Background,
@@ -39,7 +40,10 @@ import type {
     PostSpec,
     Project,
     SfxInput,
+    TextSpan,
     Track,
+    SceneTransition,
+    TransitionKind,
     VoiceInput,
     YTick,
 } from './types.js';
@@ -90,6 +94,8 @@ export type SceneInput = {
     camera?: CameraInput;
     /** Scene-level design overrides; locked project roles are rejected. */
     design?: DesignSpec;
+    /** Transition from the previous scene into this one, authored in seconds. */
+    transition?: { kind: TransitionKind; duration: number; ease?: Ease };
 };
 
 /** Camera move in human units: zoom factors, normalized focus, degrees. */
@@ -149,6 +155,9 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
     // exactly on a frame instead of getting an implicit one-frame ramp.
     out['fadeIn'] = Math.max(0, frames((item.fadeIn ?? DEFAULT_FADE) as number, fps));
     out['fadeOut'] = Math.max(0, frames((item.fadeOut ?? DEFAULT_FADE) as number, fps));
+    if (item.kind === 'counter' && item['countDur'] !== undefined) {
+        out['countDur'] = frames(item['countDur'] as number, fps);
+    }
     const motion = item['anim'] as AnimInput | undefined;
     const offset = motion?.timeBase === 'local' ? atFrames : 0;
     out['anim'] = compileAnim(motion, fps, offset);
@@ -161,25 +170,37 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
 }
 
 /** Track keys authored in seconds; the core reads frames. */
-type AnimInput = {
+export type AnimTrackInput<T> = Array<Keyframe<T>> | { keys: Array<Keyframe<T>>; clamp?: boolean };
+
+export type AnimInput = {
     /**
      * Which clock the keys are written on. `scene` (default) matches the
      * renderer's sampling clock; `local` is relative to the item's own start
      * and is offset by `at` at compile time.
      */
     timeBase?: 'scene' | 'local';
-    x?: Array<{ at: number; value: number; ease?: Ease }>;
-    y?: Array<{ at: number; value: number; ease?: Ease }>;
-    opacity?: Array<{ at: number; value: number; ease?: Ease }>;
-    progress?: Array<{ at: number; value: number; ease?: Ease }>;
+    x?: AnimTrackInput<number>;
+    y?: AnimTrackInput<number>;
+    opacity?: AnimTrackInput<number>;
+    progress?: AnimTrackInput<number>;
+    scale?: AnimTrackInput<number>;
+    rotate?: AnimTrackInput<number>;
+    blur?: AnimTrackInput<number>;
     follow?: { points: Array<[number, number]>; smooth?: boolean; closed?: boolean };
 };
 
-function compileTrack<T>(keys: Array<Keyframe<T>> | undefined, fps: number, offsetFrames = 0): Track<T> | undefined {
-    if (!keys) {
+function compileTrack<T>(input: AnimTrackInput<T> | undefined, fps: number, offsetFrames = 0): Track<T> | undefined {
+    if (!input) {
         return undefined;
     }
-    return { keys: keys.map((key) => ({ ...key, at: frames(key.at, fps) + offsetFrames })) };
+    const wrapper = Array.isArray(input) ? undefined : input;
+    const keys = Array.isArray(input) ? input : input.keys;
+    const track: Track<T> = { keys: keys.map((key) => ({ ...key, at: frames(key.at, fps) + offsetFrames })) };
+    // A bare key array leaves clamp unset so the Rust default (true) applies.
+    if (wrapper?.clamp !== undefined) {
+        track.clamp = wrapper.clamp;
+    }
+    return track;
 }
 
 function compileAnim(input: AnimInput | Animated | undefined, fps: number, offsetFrames = 0): Animated | undefined {
@@ -187,14 +208,20 @@ function compileAnim(input: AnimInput | Animated | undefined, fps: number, offse
         return undefined;
     }
     const anim: Animated = {};
-    const x = compileTrack(input.x as Keyframe<number>[], fps, offsetFrames);
-    const y = compileTrack(input.y as Keyframe<number>[], fps, offsetFrames);
-    const opacity = compileTrack(input.opacity as Keyframe<number>[], fps, offsetFrames);
-    const progress = compileTrack(input.progress as Keyframe<number>[], fps, offsetFrames);
+    const x = compileTrack(input.x, fps, offsetFrames);
+    const y = compileTrack(input.y, fps, offsetFrames);
+    const opacity = compileTrack(input.opacity, fps, offsetFrames);
+    const progress = compileTrack(input.progress, fps, offsetFrames);
+    const scale = compileTrack(input.scale, fps, offsetFrames);
+    const rotate = compileTrack(input.rotate, fps, offsetFrames);
+    const blur = compileTrack(input.blur, fps, offsetFrames);
     if (x) anim.x = x;
     if (y) anim.y = y;
     if (opacity) anim.opacity = opacity;
     if (progress) anim.progress = progress;
+    if (scale) anim.scale = scale;
+    if (rotate) anim.rotate = rotate;
+    if (blur) anim.blur = blur;
     if (input.follow) anim.follow = input.follow;
     return anim;
 }
@@ -231,6 +258,34 @@ export interface FilmDiff {
     changed: boolean;
 }
 
+interface CompiledScene {
+    input: SceneInput;
+    id: string;
+    start: number;
+    duration: number;
+    transition?: SceneTransition;
+}
+
+function normalizePost(post: PostSpec): PostSpec {
+    if (post.grade === undefined) {
+        return { ...post };
+    }
+    const grade = { ...post.grade, mix: post.grade.mix ?? 1 };
+    if (post.grade.adjustments !== undefined) {
+        const adjustments: Adjustments = {
+            exposure: 0,
+            brightness: 0,
+            contrast: 0,
+            saturation: 0,
+            temperature: 0,
+            blur: 0,
+            ...post.grade.adjustments,
+        };
+        grade.adjustments = adjustments;
+    }
+    return { ...post, grade };
+}
+
 /** A film: scenes plus the audio bed, compiled to the core IR. */
 export class Film {
     readonly width: number;
@@ -250,7 +305,7 @@ export class Film {
         this.width = options.width ?? 1920;
         this.height = options.height ?? 1080;
         this.fps = options.fps ?? 30;
-        this.post = options.post ?? {};
+        this.post = normalizePost(options.post ?? {});
         this.fonts = options.fonts ?? null;
         this.designSpec = options.design ?? null;
         this.supersample = options.supersample;
@@ -282,13 +337,13 @@ export class Film {
      *  converts them to frames for the IR. Effects, songs, instruments and
      *  grooves are synthesized by the core; audio files are only decoded. */
     audio(spec: {
-        bgm?: { volume?: number; mood?: string } | null;
+        bgm?: { volume?: number; mood?: 'pad' } | null;
         narration?: { wav: string; delay?: number; volume?: number } | null;
         sfx?: SfxInput[];
         voice?: VoiceInput[];
         notes?: NoteInput[];
         patterns?: PatternInput[];
-        clips?: Array<{ src: string; at?: number; dur?: number; offset?: number; volume?: number; required?: boolean }>;
+        clips?: Array<{ src: string; at?: number; dur?: number; offset?: number; volume?: number; fadeIn?: number; fadeOut?: number; required?: boolean }>;
     }): this {
         this.audioSpec = {
             bgm: spec.bgm,
@@ -305,6 +360,8 @@ export class Film {
                 dur: clip.dur === undefined ? null : frames(clip.dur, this.fps),
                 offsetFrames: frames(clip.offset ?? 0, this.fps),
                 volume: clip.volume,
+                fadeIn: clip.fadeIn === undefined ? undefined : frames(clip.fadeIn, this.fps),
+                fadeOut: clip.fadeOut === undefined ? undefined : frames(clip.fadeOut, this.fps),
                 required: clip.required,
             })),
         };
@@ -324,9 +381,35 @@ export class Film {
         return this;
     }
 
-    /** Total duration in seconds. */
+    private compileScenes(): CompiledScene[] {
+        let previousEnd = 0;
+        return this.sceneList.map((input, index) => {
+            const duration = Math.max(1, frames(input.duration, this.fps));
+            const transition = input.transition
+                ? {
+                      kind: input.transition.kind,
+                      frames: Math.max(1, frames(input.transition.duration, this.fps)),
+                      ease: input.transition.ease,
+                  }
+                : undefined;
+            // The transition belongs to the incoming scene and overlaps the
+            // tail of the previous one. The first scene always starts at zero.
+            const start = index === 0 ? 0 : previousEnd - (transition?.frames ?? 0);
+            const compiled: CompiledScene = {
+                input,
+                id: input.id ?? `scene-${index}`,
+                start,
+                duration,
+                transition,
+            };
+            previousEnd = start + duration;
+            return compiled;
+        });
+    }
+
+    /** Total duration in seconds, using the compiled transition overlaps. */
     get seconds(): number {
-        return this.sceneList.reduce((sum, scene) => sum + scene.duration, 0);
+        return this.durationFrames / this.fps;
     }
 
     /** Scene handles with their absolute half-open frame ranges.
@@ -334,13 +417,7 @@ export class Film {
      * GUI hosts and range previews use this instead of recomputing scene
      * durations, so a picked block always matches what a render reports. */
     get scenes(): Array<{ id: string; range: [number, number] }> {
-        let cursor = 0;
-        return this.sceneList.map((scene, index) => {
-            const duration = Math.max(1, frames(scene.duration, this.fps));
-            const range: [number, number] = [cursor, cursor + duration];
-            cursor = range[1];
-            return { id: scene.id ?? `scene-${index}`, range };
-        });
+        return this.compileScenes().map((scene) => ({ id: scene.id, range: [scene.start, scene.start + scene.duration] }));
     }
 
     /** Total frames this film compiles to. */
@@ -357,29 +434,24 @@ export class Film {
      * unknown id is an explicit error, never a silent whole-film render.
      */
     sceneRange(id: string): [number, number] {
-        let cursor = 0;
-        for (const scene of this.sceneList) {
-            const duration = Math.max(1, frames(scene.duration, this.fps));
-            if (scene.id === id) {
-                return [cursor, cursor + duration];
-            }
-            cursor += duration;
+        const scenes = this.compileScenes();
+        const found = scenes.find((scene) => scene.id === id);
+        if (found) {
+            return [found.start, found.start + found.duration];
         }
-        const known = this.sceneList.map((scene, index) => scene.id ?? `scene-${index}`).join(', ');
+        const known = scenes.map((scene) => scene.id).join(', ');
         throw new Error(`no scene with id \`${id}\`; scenes: ${known}`);
     }
 
     /** Compiles to the frame-based scene IR. */
     toProject(): Project {
-        let cursor = 0;
-        const scenes = this.sceneList.map((scene) => {
-            const start = cursor;
-            const duration = Math.max(1, frames(scene.duration, this.fps));
-            cursor = start + duration;
+        const compiled = this.compileScenes();
+        const scenes = compiled.map(({ input: scene, start, duration, transition }) => {
             return {
                 id: scene.id,
                 start,
                 duration,
+                transition,
                 background: scene.background,
                 items: (scene.items ?? []).map((item) => compileItem(item, this.fps, scene.duration)),
                 design: scene.design,
@@ -399,7 +471,7 @@ export class Film {
             width: this.width,
             height: this.height,
             fps: this.fps,
-            durationFrames: cursor,
+            durationFrames: this.durationFrames,
             scenes,
             components: this.componentList.map((component) => ({
                 id: component.id,

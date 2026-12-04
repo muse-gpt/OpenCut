@@ -23,6 +23,8 @@ open-cut verify  <film.ts> --out out.mp4 [--from s] [--to s] [--compositor auto|
 open-cut preview <film.ts> --frame N --out frame.png [--json]
 open-cut preview <film.ts> --at s --out frame.png [--json]
 open-cut preview <film.ts> --from s --to s --out dir/ [--json]
+open-cut inspect <file.mp4> [--probes N] [--expected seconds] [--expect-size 1920x1080] \
+  [--lufs -14] [--lufs-tolerance 1] [--max-true-peak -1] [--strict] [--json]
 open-cut build   [--json]
 open-cut version
 ```
@@ -34,6 +36,10 @@ open-cut version
   `--from`/`--to` to gate a single scene instead of the whole film.
 - `preview` writes one PNG, or a zero-padded `frame-0000.png` sequence when given
   an interval and a directory.
+- `inspect` reopens the encoded file and reports decoded loudness and true peak.
+  With `--lufs`, it also applies an acceptance gate to the delivered AAC track;
+  `--strict` turns findings and gate violations into a non-zero exit. These are
+  encoded-file measurements, not the renderer's pre-encode PCM statistics.
 
 A film module must default-export a `Film` instance. Exit codes: `0` success,
 `1` runtime failure, `2` usage error.

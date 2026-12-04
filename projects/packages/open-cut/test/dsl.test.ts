@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Film, layer, text } from '../dist/index.js';
+import { Film, counter, layer, text } from '../dist/index.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
@@ -100,4 +100,52 @@ test('an unchanged film asks for neither a re-render nor a re-encode', () => {
     assert.equal(diff.changed, false);
     assert.equal(diff.reencode, false);
     assert.deepEqual(diff.rerender, []);
+});
+
+test('transform tracks preserve clamp and compile seconds to frames', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({
+        duration: 2,
+        items: [text({
+            content: 'move',
+            anim: {
+                scale: [{ at: 0, value: 0.25 }, { at: 1, value: 1 }],
+                rotate: { keys: [{ at: 0, value: -20 }, { at: 1, value: 0 }], clamp: false },
+                blur: [{ at: 0, value: 0.2 }],
+            },
+        })],
+    });
+    const anim = film.toProject().scenes[0].items?.[0].anim;
+    assert.deepEqual(anim?.scale?.keys.map((key) => key.at), [0, 30]);
+    assert.equal(anim?.rotate?.clamp, false);
+    assert.equal(anim?.blur?.keys[0].value, 0.2);
+});
+
+test('counter duration and audio fades are authored in seconds but emitted in frames', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({ duration: 3, items: [counter({ at: 0, dur: 3, countDur: 0.5, from: 0, to: 10 })] });
+    film.audio({ clips: [{ src: 'bed.wav', fadeIn: 0.25, fadeOut: 1 }] });
+    const project = film.toProject();
+    assert.equal(project.scenes[0].items?.[0].countDur, 15);
+    assert.equal(project.audio?.clips[0].fadeIn, 8);
+    assert.equal(project.audio?.clips[0].fadeOut, 30);
+});
+
+test('a transition overlaps scene ranges without adding the overlap twice', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({ id: 'a', duration: 4, items: [] });
+    film.scene({ id: 'b', duration: 4, transition: { kind: 'crossfade', duration: 1 }, items: [] });
+    const project = film.toProject();
+    assert.deepEqual(project.scenes.map((scene) => [scene.start, scene.duration]), [[0, 120], [90, 120]]);
+    assert.deepEqual(film.sceneRange('b'), [90, 210]);
+    assert.equal(film.durationFrames, 210);
+    assert.equal(project.durationFrames, 210);
+    assert.equal(project.scenes[1].transition?.frames, 30);
+});
+
+test('post adjustments are complete and grade mix defaults to one', () => {
+    const film = new Film({ width: 320, height: 180, post: { grade: { adjustments: { contrast: 0.2 } } } });
+    const grade = film.toProject().post.grade;
+    assert.equal(grade?.mix, 1);
+    assert.deepEqual(grade?.adjustments, { exposure: 0, brightness: 0, contrast: 0.2, saturation: 0, temperature: 0, blur: 0 });
 });

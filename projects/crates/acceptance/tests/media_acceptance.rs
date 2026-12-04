@@ -570,6 +570,69 @@ fn supersample_softens_edges_without_a_camera() {
     assert!(partial(&richer) > partial(&plain), "supersampling must widen the feathered edge: {} vs {}", partial(&richer), partial(&plain));
 }
 
+// --------------------------------------------------- motion and transitions --
+
+#[test]
+fn a_follow_transform_keeps_the_same_anchor_as_the_plain_item() {
+    let base = serde_json::json!({
+        "width": 320, "height": 180, "fps": 30, "duration_frames": 30,
+        "scenes": [{ "start": 0, "duration": 30, "items": [
+            { "kind": "shape", "at": 0, "dur": 30, "shape": "rect", "x": 0.2, "y": 0.5,
+              "w": 0.1, "h": 0.1, "color": "#ffffff", "fade_in": 0, "fade_out": 0 }
+        ] }], "audio": null
+    });
+    let mut transformed = base.clone();
+    transformed["scenes"][0]["items"][0]["anim"] = serde_json::json!({
+        "x": { "keys": [{ "at": 0, "value": 0.2 }] },
+        "scale": { "keys": [{ "at": 0, "value": 1.0 }] }
+    });
+    let plain = preview_pixels(&base.to_string(), 10, "anchor-plain.png");
+    let moved = preview_pixels(&transformed.to_string(), 10, "anchor-transform.png");
+    let column_plain = brightest_column(plain.0, plain.1, &plain.2);
+    let column_moved = brightest_column(moved.0, moved.1, &moved.2);
+    assert!((column_plain as i32 - column_moved as i32).abs() <= 2, "plain {column_plain}, transformed {column_moved}");
+}
+
+#[test]
+fn a_counter_holds_its_final_value_after_the_count_window() {
+    let project = serde_json::json!({
+        "width": 320, "height": 180, "fps": 30, "duration_frames": 60,
+        "scenes": [{ "start": 0, "duration": 60, "items": [
+            { "kind": "counter", "at": 0, "dur": 60, "from": 0, "to": 1000,
+              "count_dur": 15, "x": 0.5, "y": 0.4, "size": 48, "color": "#ffffff",
+              "fade_in": 0, "fade_out": 0 }
+        ] }], "audio": null
+    });
+    let early = preview_pixels(&project.to_string(), 20, "counter-hold-a.png");
+    let late = preview_pixels(&project.to_string(), 55, "counter-hold-b.png");
+    assert_eq!(early.2, late.2, "after count_dur the number must remain still");
+}
+
+#[test]
+fn a_crossfade_carries_both_scenes_content_through_the_overlap() {
+    let project = serde_json::json!({
+        "width": 320, "height": 180, "fps": 30, "duration_frames": 90,
+        "scenes": [
+            { "id": "left", "start": 0, "duration": 60, "background": { "kind": "solid", "color": "#000000" },
+              "items": [{ "kind": "shape", "at": 0, "dur": 60, "shape": "rect", "x": 0.2, "y": 0.5,
+                "w": 0.18, "h": 0.5, "color": "#ff4040", "fade_in": 0, "fade_out": 0 }] },
+            { "id": "right", "start": 30, "duration": 60, "background": { "kind": "solid", "color": "#000000" },
+              "transition": { "kind": "crossfade", "frames": 30, "ease": "linear" },
+              "items": [{ "kind": "shape", "at": 0, "dur": 60, "shape": "rect", "x": 0.8, "y": 0.5,
+                "w": 0.18, "h": 0.5, "color": "#4080ff", "fade_in": 0, "fade_out": 0 }] }
+        ], "audio": null
+    });
+    let (w, h, rgba) = preview_pixels(&project.to_string(), 45, "transition-mid.png");
+    let sample = |x: u32, y: u32| {
+        let i = ((y * w + x) as usize) * 4;
+        (rgba[i], rgba[i + 1], rgba[i + 2])
+    };
+    let left = sample((0.2 * w as f32) as u32, h / 2);
+    let right = sample((0.8 * w as f32) as u32, h / 2);
+    assert!(left.0 > 60 && left.0 > left.2 * 2, "outgoing left content disappeared: {left:?}");
+    assert!(right.2 > 60 && right.2 > right.0 * 2, "incoming right content disappeared: {right:?}");
+}
+
 // --------------------------------------------------------------- delivery --
 
 /// A delivered file reopens with its real frame size, and a video-only file
@@ -577,7 +640,7 @@ fn supersample_softens_edges_without_a_camera() {
 #[test]
 fn a_delivered_file_reopens_with_its_real_frame_size() {
     let out = render_fixture("inspect-clean.mp4");
-    let report = media_render::delivery::inspect_delivery(&out, 4, 44_100).expect("inspect");
+    let report = media_render::delivery::inspect_delivery(&out, 4, 44_100, None).expect("inspect");
     assert_eq!((report.width, report.height), (160, 90));
     assert_eq!(report.samples.len(), 4);
     assert!(report.audio.is_none(), "a film without audio has no track");
@@ -590,7 +653,7 @@ fn a_delivered_file_reopens_with_its_real_frame_size() {
 #[test]
 fn a_static_scene_is_reported_as_frozen_instead_of_silently_passing() {
     let out = render_fixture("inspect-static.mp4");
-    let report = media_render::delivery::inspect_delivery(&out, 4, 44_100).expect("inspect");
+    let report = media_render::delivery::inspect_delivery(&out, 4, 44_100, None).expect("inspect");
     assert!(!report.is_clean(), "a still scene is reported, not hidden");
     assert!(report.suspects.iter().any(|suspect| suspect.contains("byte-identical")), "{:?}", report.suspects);
 }
@@ -611,7 +674,7 @@ fn a_large_luminance_step_between_samples_is_named_with_its_threshold() {
     });
     render_project_with(&film.to_string(), &out, &RenderOptions::default(), &mut |_, _| {}).expect("render");
 
-    let report = media_render::delivery::inspect_delivery(&out, 6, 44_100).expect("inspect");
+    let report = media_render::delivery::inspect_delivery(&out, 6, 44_100, None).expect("inspect");
     assert!(report.samples.iter().any(|sample| sample.jump > media_render::delivery::threshold::JUMP_LUMA), "{:?}", report.samples);
     assert!(report.suspects.iter().any(|suspect| suspect.contains("jumps") && suspect.contains("threshold")), "{:?}", report.suspects);
 }
@@ -634,7 +697,7 @@ fn a_silent_track_is_reported_against_the_stated_threshold() {
     });
     render_project_with(&film.to_string(), &out, &RenderOptions::default(), &mut |_, _| {}).expect("render");
 
-    let report = media_render::delivery::inspect_delivery(&out, 4, media_types::SAMPLE_RATE).expect("inspect");
+    let report = media_render::delivery::inspect_delivery(&out, 4, media_types::SAMPLE_RATE, None).expect("inspect");
     assert!(report.audio.is_some(), "the silent track is still a track");
     assert!(report.span_seconds.is_some(), "a track gives the samples a real span");
     assert!(report.suspects.iter().any(|suspect| suspect.contains("silence threshold")), "{:?}", report.suspects);
