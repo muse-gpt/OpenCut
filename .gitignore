@@ -10,11 +10,13 @@
 # Rust
 target/
 .cargo/
+Cargo.lock
 
 # Node
 node_modules/
 dist/
 out/
+pnpm-lock.yaml
 *.node
 *.wasm
 
