@@ -183,6 +183,7 @@ export type AnimInput = {
     y?: AnimTrackInput<number>;
     opacity?: AnimTrackInput<number>;
     progress?: AnimTrackInput<number>;
+    travel?: AnimTrackInput<number>;
     scale?: AnimTrackInput<number>;
     rotate?: AnimTrackInput<number>;
     blur?: AnimTrackInput<number>;
@@ -212,6 +213,7 @@ function compileAnim(input: AnimInput | Animated | undefined, fps: number, offse
     const y = compileTrack(input.y, fps, offsetFrames);
     const opacity = compileTrack(input.opacity, fps, offsetFrames);
     const progress = compileTrack(input.progress, fps, offsetFrames);
+    const travel = compileTrack(input.travel, fps, offsetFrames);
     const scale = compileTrack(input.scale, fps, offsetFrames);
     const rotate = compileTrack(input.rotate, fps, offsetFrames);
     const blur = compileTrack(input.blur, fps, offsetFrames);
@@ -219,6 +221,7 @@ function compileAnim(input: AnimInput | Animated | undefined, fps: number, offse
     if (y) anim.y = y;
     if (opacity) anim.opacity = opacity;
     if (progress) anim.progress = progress;
+    if (travel) anim.travel = travel;
     if (scale) anim.scale = scale;
     if (rotate) anim.rotate = rotate;
     if (blur) anim.blur = blur;

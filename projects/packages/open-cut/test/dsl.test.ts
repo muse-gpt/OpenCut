@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Film, counter, layer, text } from '../dist/index.js';
+import { Film, counter, layer, shape, text } from '../dist/index.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
@@ -141,6 +141,25 @@ test('a transition overlaps scene ranges without adding the overlap twice', () =
     assert.equal(film.durationFrames, 210);
     assert.equal(project.durationFrames, 210);
     assert.equal(project.scenes[1].transition?.frames, 30);
+});
+
+test('a rectangle can travel along a path without a content-progress track', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({
+        duration: 2,
+        items: [shape({
+            shape: 'rect', x: 0.1, y: 0.5, w: 0.1, h: 0.1,
+            anim: {
+                travel: [{ at: 0, value: 0 }, { at: 1, value: 1 }],
+                scale: [{ at: 0, value: 1 }, { at: 1, value: 0.25 }],
+                follow: { points: [[0.1, 0.5], [0.9, 0.5]] },
+            },
+        })],
+    });
+    const anim = film.toProject().scenes[0].items?.[0].anim;
+    assert.deepEqual(anim?.travel?.keys.map((key) => key.at), [0, 30]);
+    assert.equal(anim?.progress, undefined);
+    assert.deepEqual(anim?.follow?.points, [[0.1, 0.5], [0.9, 0.5]]);
 });
 
 test('post adjustments are complete and grade mix defaults to one', () => {

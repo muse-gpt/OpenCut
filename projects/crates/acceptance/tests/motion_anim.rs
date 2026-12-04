@@ -31,11 +31,11 @@ use media_motion::*;
     }
 
     #[test]
-    fn follow_without_progress_is_reported() {
+    fn follow_without_travel_is_reported() {
         let animated =
             Animated { follow: Some(Follow { points: vec![[0.0, 0.0], [1.0, 1.0]], smooth: false, closed: false }), ..Animated::default() };
         let mut problems = Vec::new();
         animated.validate("node a", &mut problems);
         assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("progress"));
+        assert!(problems[0].contains("travel"));
     }

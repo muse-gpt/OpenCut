@@ -38,7 +38,7 @@ fn main() {
 /// of letting an addon claim a revision it did not build.
 fn media_provenance() -> (String, String) {
     let output = Command::new("cargo")
-        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .args(["metadata", "--format-version", "1"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output();
     let Ok(output) = output
@@ -65,10 +65,13 @@ fn media_provenance() -> (String, String) {
             return (rev.to_string(), source.to_string());
         }
         let manifest = package["manifest_path"].as_str().unwrap_or_default();
-        if let Some(root) = manifest.split("/projects/media/media/").next() {
-            if let Some(output) = Command::new("git").args(["rev-parse", "HEAD"]).current_dir(root).output().ok().filter(|o| o.status.success()) {
-                if let Ok(rev) = String::from_utf8(output.stdout) {
-                    return (rev.trim().to_string(), format!("path:{root}"));
+        let manifest_path = std::path::Path::new(manifest);
+        if let Some(media_dir) = manifest_path.parent() {
+            if let Some(root) = media_dir.ancestors().nth(3) {
+                if let Some(output) = Command::new("git").args(["rev-parse", "HEAD"]).current_dir(root).output().ok().filter(|o| o.status.success()) {
+                    if let Ok(rev) = String::from_utf8(output.stdout) {
+                        return (rev.trim().to_string(), format!("path:{}", root.display()));
+                    }
                 }
             }
         }

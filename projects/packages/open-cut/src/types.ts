@@ -64,6 +64,8 @@ export interface Animated {
     y?: Track<number>;
     opacity?: Track<number>;
     progress?: Track<number>;
+    /** Distance along `follow`, independent of content progress. */
+    travel?: Track<number>;
     scale?: Track<number>;
     rotate?: Track<number>;
     blur?: Track<number>;

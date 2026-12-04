@@ -382,7 +382,7 @@ fn follow_path_drives_position() {
                 "x": 0.5, "y": 0.5, "w": 0.08, "h": 0.0, "color": "#ffffff", "stroke": 6.0,
                 "fade_in": 0, "fade_out": 0,
                 "anim": {
-                    "progress": { "keys": [
+                    "travel": { "keys": [
                         { "at": 0, "value": 0.0 },
                         { "at": 29, "value": 1.0, "ease": "linear" }
                     ] },
