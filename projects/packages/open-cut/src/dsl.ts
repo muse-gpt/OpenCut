@@ -1017,6 +1017,10 @@ export interface TextOptions extends NodeOptions {
     stagger?: number;
     /** Reveal rectangle [x, y, w, h] in normalized coords; glyphs paint only inside. */
     clip?: [number, number, number, number];
+    /** Extra advance between characters in design pixels. */
+    tracking?: number;
+    /** Colour/weight overrides over half-open Unicode scalar index ranges. */
+    spans?: Array<{ start: number; end: number; color?: string; bold?: boolean }>;
 }
 
 export function text(options: TextOptions): ItemInput {
@@ -1054,6 +1058,8 @@ export interface CounterOptions extends NodeOptions {
     suffix?: string;
     decimals?: number;
     ease?: 'linear' | 'in-out-cubic' | 'out-cubic' | 'out-quint' | 'in-out-sine';
+    /** Seconds for the count itself; omitted shares the visible window. */
+    countDur?: number;
     fadeIn?: number;
     fadeOut?: number;
 }

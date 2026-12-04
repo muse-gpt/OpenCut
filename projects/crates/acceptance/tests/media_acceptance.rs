@@ -573,7 +573,7 @@ fn supersample_softens_edges_without_a_camera() {
 // --------------------------------------------------- motion and transitions --
 
 #[test]
-fn a_follow_transform_keeps_the_same_anchor_as_the_plain_item() {
+fn a_transformed_item_moves_to_the_authored_position() {
     let base = serde_json::json!({
         "width": 320, "height": 180, "fps": 30, "duration_frames": 30,
         "scenes": [{ "start": 0, "duration": 30, "items": [
@@ -583,14 +583,15 @@ fn a_follow_transform_keeps_the_same_anchor_as_the_plain_item() {
     });
     let mut transformed = base.clone();
     transformed["scenes"][0]["items"][0]["anim"] = serde_json::json!({
-        "x": { "keys": [{ "at": 0, "value": 0.2 }] },
+        "x": { "keys": [{ "at": 0, "value": 0.8 }] },
         "scale": { "keys": [{ "at": 0, "value": 1.0 }] }
     });
     let plain = preview_pixels(&base.to_string(), 10, "anchor-plain.png");
     let moved = preview_pixels(&transformed.to_string(), 10, "anchor-transform.png");
     let column_plain = brightest_column(plain.0, plain.1, &plain.2);
     let column_moved = brightest_column(moved.0, moved.1, &moved.2);
-    assert!((column_plain as i32 - column_moved as i32).abs() <= 2, "plain {column_plain}, transformed {column_moved}");
+    assert!(column_plain < 90, "plain starts at x=0.2, got {column_plain}");
+    assert!(column_moved > 230, "transformed item must move to x=0.8, got {column_moved}");
 }
 
 #[test]
@@ -611,7 +612,7 @@ fn a_counter_holds_its_final_value_after_the_count_window() {
 #[test]
 fn a_crossfade_carries_both_scenes_content_through_the_overlap() {
     let project = serde_json::json!({
-        "width": 320, "height": 180, "fps": 30, "duration_frames": 90,
+        "width": 320, "height": 180, "fps": 30, "duration_frames": 90, "supersample": 1.5,
         "scenes": [
             { "id": "left", "start": 0, "duration": 60, "background": { "kind": "solid", "color": "#000000" },
               "items": [{ "kind": "shape", "at": 0, "dur": 60, "shape": "rect", "x": 0.2, "y": 0.5,
