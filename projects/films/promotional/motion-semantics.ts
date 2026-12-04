@@ -389,7 +389,11 @@ export default film;
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const out = process.argv[2] ?? 'motion-semantics.mp4';
-    const stats = film.render(out, { loudnessTargetLufs: -14, limiterCeilingDb: -1 });
+    const fromIndex = process.argv.indexOf('--from');
+    const toIndex = process.argv.indexOf('--to');
+    const startFrame = fromIndex >= 0 ? Math.round(Number(process.argv[fromIndex + 1]) * 30) : undefined;
+    const endFrame = toIndex >= 0 ? Math.round(Number(process.argv[toIndex + 1]) * 30) : undefined;
+    const stats = film.render(out, { startFrame, endFrame, loudnessTargetLufs: -14, limiterCeilingDb: -1 });
     console.log(`rendered ${stats.frames} frames -> ${stats.out}`);
     console.log(`compositor: ${stats.compositor}`);
     console.log(`pcm: ${stats.loudness?.pcm_before_lufs.toFixed(2)} -> ${stats.loudness?.pcm_after_lufs.toFixed(2)} LUFS`);
