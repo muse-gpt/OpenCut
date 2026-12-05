@@ -71,6 +71,7 @@ film.audio({ clips: [{ src: 'beat.wav', at: 21, volume: 0.9 }] });
 - `srcIn` is the source offset in **seconds** (compiled to frames for the IR), so a clip can start mid-file.
 - `speed` is a positive playback multiplier (default `1`): `0.5` stretches the source to half speed and `2` consumes it twice as fast. Embedded audio uses the same source clock and is resampled with the picture; this is tape-style speed change, so pitch shifts with speed. The output `dur` remains the timeline duration.
 - `audio` opts into the container's first audio stream with `volume` (0..1) and `fadeIn`/`fadeOut` authored in seconds; omitted means the video stays silent. Its placement uses the scene-global timeline and its audible interval ends at the scene edge. Embedded audio is currently accepted only on top-level scene video, not inside layers or components.
+- `karaoke` progressively highlights Unicode scalar ranges. `color` accepts a design token and each segment supplies `{ start, end, atFrame }`, with activation on the **global project frame clock**. This is useful for lyric/word timings supplied by an LRC importer; it does not change the text content.
 - Required sources are preflighted before the encoder opens: a missing or undecodable asset aborts the run with a located error instead of producing a silently incomplete film. Declare `required: false` for an intentional empty slot.
 - Relative paths are resolved against the process working directory; Media Foundation needs absolute paths and the core converts them.
 

@@ -594,6 +594,47 @@ fn optional_image_stays_silent_and_is_reported() {
 }
 
 #[test]
+fn karaoke_highlights_only_the_active_character_range() {
+    let project = serde_json::json!({
+        "width": 320, "height": 120, "fps": 30, "duration_frames": 30,
+        "scenes": [{ "start": 0, "duration": 30,
+            "background": { "kind": "solid", "color": "#000000" },
+            "items": [{ "kind": "text", "at": 0, "dur": 30, "content": "AB",
+                "x": 0.5, "y": 0.25, "size": 64, "bold": true, "color": "#808080",
+                "align": "center", "fade_in": 0, "fade_out": 0, "rise": 0,
+                "karaoke": { "color": "#ff0000", "segments": [
+                    { "start": 0, "end": 1, "at_frame": 10 },
+                    { "start": 1, "end": 2, "at_frame": 20 }
+                ] }
+            }]
+        }],
+        "audio": null
+    })
+    .to_string();
+
+    let red_pixels = |frame: u32| {
+        let image = render_frame_at(&project, frame).expect("karaoke frame");
+        image.pixels.chunks_exact(4).filter(|pixel| pixel[0] > 180 && pixel[1] < 80 && pixel[2] < 80).count()
+    };
+    assert_eq!(red_pixels(9), 0, "before the first activation no glyph is red");
+    let first = red_pixels(10);
+    let second = red_pixels(20);
+    assert!(first > 20, "the first glyph lights up: {first}");
+    assert!(second > first, "the second glyph adds highlighted pixels: {first} -> {second}");
+
+    let invalid = serde_json::json!({
+        "width": 320, "height": 120, "fps": 30, "duration_frames": 30,
+        "scenes": [{ "start": 0, "duration": 30, "items": [
+            { "kind": "text", "at": 0, "dur": 30, "content": "AB", "x": 0.5, "y": 0.25, "size": 64, "color": "#808080",
+              "karaoke": { "color": "#ff0000", "segments": [{ "start": 1, "end": 3, "at_frame": 0 }] } }
+        ] }]
+    })
+    .to_string();
+    let error = render_frame_at(&invalid, 0).err().expect("out-of-range karaoke span");
+    assert!(error.message.contains("karaoke segment"), "{error}");
+}
+
+#[test]
 fn source_crop_selects_the_source_rectangle_before_fitting() {
     let dir = dir("crop");
     let image = dir.join("quadrants.png");

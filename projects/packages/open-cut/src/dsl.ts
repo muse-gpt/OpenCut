@@ -1045,6 +1045,8 @@ export interface TextOptions extends NodeOptions {
     tracking?: number;
     /** Colour/weight overrides over half-open Unicode scalar index ranges. */
     spans?: Array<{ start: number; end: number; color?: string; bold?: boolean }>;
+    /** Timed character ranges in global project frames for karaoke highlighting. */
+    karaoke?: { color: string; segments: Array<{ start: number; end: number; atFrame: number }> };
 }
 
 export function text(options: TextOptions): ItemInput {

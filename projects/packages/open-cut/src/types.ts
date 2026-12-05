@@ -111,6 +111,8 @@ export type ItemBody =
           tracking?: number;
           /** Styled character ranges; indices count Unicode scalar values. */
           spans?: TextSpan[];
+          /** Timed character ranges for progressive lyric highlighting. */
+          karaoke?: { color: string; segments: Array<{ start: number; end: number; atFrame: number }> };
       }
     | {
           kind: 'code';

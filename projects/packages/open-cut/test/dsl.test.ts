@@ -179,6 +179,16 @@ test('animated crop coordinates are authored in seconds and compiled to frames',
     assert.deepEqual(anim?.cropX?.keys.map((key) => [key.at, key.value]), [[0, 0], [30, 0.5]]);
 });
 
+test('karaoke timing crosses the DSL wire unchanged', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({
+        duration: 2,
+        items: [text({ content: 'abc', y: 0.5, size: 40, karaoke: { color: '#ffcc66', segments: [{ start: 0, end: 1, atFrame: 15 }] } })],
+    });
+    const item = film.toProject().scenes[0].items?.[0];
+    assert.deepEqual(item?.karaoke, { color: '#ffcc66', segments: [{ start: 0, end: 1, atFrame: 15 }] });
+});
+
 test('embedded video audio fade times are compiled to frames', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
     film.scene({ duration: 4, items: [video({ src: 'clip.mp4', audio: { volume: 0.7, fadeIn: 0.5, fadeOut: 1 } })] });
