@@ -1376,6 +1376,8 @@ export function image(options: {
     fadeOut?: number;
     /** `false` marks a documented empty slot; the default must decode. */
     required?: boolean;
+    /** Normalized source rectangle applied before `fit`. */
+    crop?: { x: number; y: number; w: number; h: number };
 }): ItemInput {
     return { kind: 'image', x: 0.5, y: 0.5, w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }
@@ -1401,6 +1403,8 @@ export function video(options: {
     required?: boolean;
     /** Opt into the container's first audio stream; omitted means silent. */
     audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
+    /** Normalized source rectangle applied before `fit`. */
+    crop?: { x: number; y: number; w: number; h: number };
 }): ItemInput {
     return { kind: 'video', x: 0.5, y: 0.5, w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }

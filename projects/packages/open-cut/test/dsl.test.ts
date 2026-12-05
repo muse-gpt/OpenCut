@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Film, counter, layer, shape, text, video } from '../dist/index.js';
+import { Film, counter, image, layer, shape, text, video } from '../dist/index.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
@@ -154,6 +154,15 @@ test('video source offset and speed pass through the authoring contract', () => 
     const invalid = new Film({ width: 320, height: 180, fps: 30 });
     invalid.scene({ duration: 2, items: [video({ src: 'clip.mp4', speed: 0 })] });
     assert.throws(() => invalid.toProject(), /video speed must be finite and greater than zero/);
+});
+
+test('image and video source crops pass through unchanged', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    const crop = { x: 0.25, y: 0.1, w: 0.5, h: 0.8 };
+    film.scene({ duration: 2, items: [image({ src: 'still.png', crop }), video({ src: 'clip.mp4', crop })] });
+    const items = film.toProject().scenes[0].items;
+    assert.deepEqual(items?.[0].crop, crop);
+    assert.deepEqual(items?.[1].crop, crop);
 });
 
 test('embedded video audio fade times are compiled to frames', () => {

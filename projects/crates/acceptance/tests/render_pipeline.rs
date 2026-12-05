@@ -593,6 +593,45 @@ fn optional_image_stays_silent_and_is_reported() {
     assert!(out.exists());
 }
 
+#[test]
+fn source_crop_selects_the_source_rectangle_before_fitting() {
+    let dir = dir("crop");
+    let image = dir.join("quadrants.png");
+    let colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]];
+    let mut pixels = Vec::new();
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            let index = usize::from(y >= 2) * 2 + usize::from(x >= 2);
+            pixels.extend_from_slice(&colors[index]);
+        }
+    }
+    media_codec::write_png(&image, 4, 4, &pixels).expect("write quadrants");
+
+    let project = |crop: serde_json::Value| {
+        serde_json::json!({
+            "width": 64, "height": 64, "fps": 15, "duration_frames": 1,
+            "scenes": [{ "start": 0, "duration": 1,
+                "background": { "kind": "solid", "color": "#000000" },
+                "items": [{ "kind": "image", "at": 0, "dur": 1, "src": image.to_str().unwrap(),
+                    "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0, "fit": "stretch",
+                    "fade_in": 0, "fade_out": 0, "crop": crop }] }],
+            "audio": null
+        })
+        .to_string()
+    };
+    let frame = render_frame_at(&project(serde_json::json!({ "x": 0.5, "y": 0.0, "w": 0.5, "h": 0.5 })), 0).expect("cropped frame");
+    for (x, y) in [(0, 0), (31, 31), (63, 63)] {
+        let at = ((y * 64 + x) * 4) as usize;
+        assert!(frame.pixels[at + 1] > 240, "crop must select the green quadrant at {x},{y}: {:?}", &frame.pixels[at..at + 4]);
+        assert!(frame.pixels[at] < 16 && frame.pixels[at + 2] < 16);
+    }
+
+    let error = render_frame_at(&project(serde_json::json!({ "x": 0.75, "y": 0.0, "w": 0.5, "h": 0.5 })), 0)
+        .err()
+        .expect("out-of-source crop");
+    assert!(error.message.contains("crop must stay inside the source"), "{error}");
+}
+
 /// Cancellation is polled during resource preflight, so a host that gives
 /// up on a large project stops before the audio bed or any frame is built.
 #[test]

@@ -191,6 +191,8 @@ export type ItemBody =
           fadeOut?: number;
           /** Required sources must decode; `false` marks a documented empty slot. */
           required?: boolean;
+          /** Normalized source rectangle applied before `fit`. */
+          crop?: { x: number; y: number; w: number; h: number };
       }
     | {
           kind: 'video';
@@ -213,6 +215,8 @@ export type ItemBody =
           required?: boolean;
           /** Embedded-audio contract; omitted keeps legacy silent video. */
           audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
+          /** Normalized source rectangle applied before `fit`. */
+          crop?: { x: number; y: number; w: number; h: number };
       }
     | { kind: 'progress'; at: number; dur: number; track?: string | null; fill?: string | null; y?: number | null }
     | {
