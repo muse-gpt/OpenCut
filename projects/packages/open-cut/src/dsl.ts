@@ -158,10 +158,20 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
     if (item.kind === 'counter' && item['countDur'] !== undefined) {
         out['countDur'] = frames(item['countDur'] as number, fps);
     }
-    if (item.kind === 'video' && item['srcIn'] !== undefined) {
-        // Source offset is authored in seconds like every other item time,
-        // while the scene IR and decoder clock use frames.
-        out['srcIn'] = frames(item['srcIn'] as number, fps);
+    if (item.kind === 'video') {
+        if (item['srcIn'] !== undefined) {
+            // Source offset is authored in seconds like every other item time,
+            // while the scene IR and decoder clock use frames.
+            out['srcIn'] = frames(item['srcIn'] as number, fps);
+        }
+        const audio = item['audio'] as { fadeIn?: number; fadeOut?: number } | undefined;
+        if (audio) {
+            out['audio'] = {
+                ...audio,
+                fadeIn: audio.fadeIn === undefined ? 0 : frames(audio.fadeIn, fps),
+                fadeOut: audio.fadeOut === undefined ? 0 : frames(audio.fadeOut, fps),
+            };
+        }
     }
     const motion = item['anim'] as AnimInput | undefined;
     const offset = motion?.timeBase === 'local' ? atFrames : 0;
@@ -1383,6 +1393,8 @@ export function video(options: {
     fadeIn?: number;
     fadeOut?: number;
     required?: boolean;
+    /** Opt into the container's first audio stream; omitted means silent. */
+    audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
 }): ItemInput {
     return { kind: 'video', x: 0.5, y: 0.5, w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }

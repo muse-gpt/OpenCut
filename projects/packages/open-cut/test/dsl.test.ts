@@ -151,6 +151,13 @@ test('video source offset is authored in seconds and compiled to frames', () => 
     assert.equal(item?.srcIn, 105);
 });
 
+test('embedded video audio fade times are compiled to frames', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({ duration: 4, items: [video({ src: 'clip.mp4', audio: { volume: 0.7, fadeIn: 0.5, fadeOut: 1 } })] });
+    const item = film.toProject().scenes[0].items?.[0];
+    assert.deepEqual(item?.audio, { volume: 0.7, fadeIn: 15, fadeOut: 30 });
+});
+
 test('a rectangle can travel along a path without a content-progress track', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
     film.scene({

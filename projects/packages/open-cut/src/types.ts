@@ -209,6 +209,8 @@ export type ItemBody =
           fadeIn?: number;
           fadeOut?: number;
           required?: boolean;
+          /** Embedded-audio contract; omitted keeps legacy silent video. */
+          audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
       }
     | { kind: 'progress'; at: number; dur: number; track?: string | null; fill?: string | null; y?: number | null }
     | {

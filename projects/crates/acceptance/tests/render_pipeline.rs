@@ -106,6 +106,105 @@ fn a_push_in_leaves_a_screen_annotation_alone() {
     assert!(last.0 < first.0 || last.1 > first.1, "the lens does scale world text: {first:?} -> {last:?}");
 }
 
+#[test]
+fn embedded_video_audio_lowers_with_the_visual_placement() {
+    let json = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 180,
+        "scenes": [{ "start": 0, "duration": 180, "items": [
+            { "kind": "video", "at": 30, "dur": 90, "src": "source.mp4", "src_in": 60,
+              "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+              "audio": { "volume": 0.65, "fade_in": 6, "fade_out": 9 } }
+        ] }],
+        "audio": null
+    })
+    .to_string();
+    let project: media_scene::Project = serde_json::from_str(&json).expect("video audio project");
+    let plan = lower_audio(&project);
+    assert_eq!(plan.clips.len(), 1);
+    let clip = &plan.clips[0];
+    assert_eq!(clip.src, "source.mp4");
+    assert_eq!(clip.at_frames, 30);
+    assert_eq!(clip.duration_frames, Some(90));
+    assert_eq!(clip.offset_frames, 60);
+    assert_eq!(clip.volume, 0.65);
+    assert_eq!(clip.fade_in_frames, 6);
+    assert_eq!(clip.fade_out_frames, 9);
+}
+
+#[test]
+fn embedded_video_audio_uses_the_global_scene_timeline() {
+    let json = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 180,
+        "scenes": [
+            { "start": 0, "duration": 90, "items": [] },
+            { "start": 90, "duration": 90, "items": [
+                { "kind": "video", "at": 15, "dur": 60, "src": "second.mp4",
+                  "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+                  "audio": { "volume": 1.0 } }
+            ] }
+        ],
+        "audio": null
+    })
+    .to_string();
+    let project: media_scene::Project = serde_json::from_str(&json).expect("two-scene project");
+    let plan = lower_audio(&project);
+    assert_eq!(plan.clips.len(), 1);
+    assert_eq!(plan.clips[0].at_frames, 105, "scene start plus local item start");
+    assert_eq!(plan.clips[0].duration_frames, Some(60));
+}
+
+#[test]
+fn embedded_video_audio_stops_at_the_scene_edge() {
+    let json = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 180,
+        "scenes": [
+            { "start": 0, "duration": 90, "items": [
+                { "kind": "video", "at": 80, "dur": 40, "src": "overrun.mp4",
+                  "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+                  "audio": { "volume": 1.0, "fade_out": 30 } }
+            ] },
+            { "start": 90, "duration": 90, "items": [] }
+        ],
+        "audio": null
+    })
+    .to_string();
+    let project: media_scene::Project = serde_json::from_str(&json).expect("overrun project");
+    let plan = lower_audio(&project);
+    assert_eq!(plan.clips.len(), 1);
+    assert_eq!(plan.clips[0].at_frames, 80);
+    assert_eq!(plan.clips[0].duration_frames, Some(10), "only the visible part sounds");
+    assert_eq!(plan.clips[0].fade_out_frames, 10, "ramp is bounded by the audible interval");
+}
+
+#[test]
+fn embedded_video_audio_rejects_unsupported_or_invalid_contracts() {
+    let base = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 90,
+        "scenes": [{ "start": 0, "duration": 90, "items": [
+            { "kind": "video", "at": 0, "dur": 90, "src": "source.mp4",
+              "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+              "audio": { "volume": 2.0 } }
+        ] }]
+    })
+    .to_string();
+    let error = render_frame_at(&base, 0).err().expect("out-of-range volume");
+    assert!(error.message.contains("video audio volume"), "{error}");
+
+    let nested = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 90,
+        "scenes": [{ "start": 0, "duration": 90, "items": [
+            { "kind": "layer", "at": 0, "dur": 90, "zoom_from": 1.0, "zoom_to": 1.0, "items": [
+                { "kind": "video", "at": 0, "dur": 90, "src": "source.mp4",
+                  "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+                  "audio": { "volume": 1.0 } }
+            ] }
+        ] }]
+    })
+    .to_string();
+    let error = render_frame_at(&nested, 0).err().expect("nested audio has no timeline placement");
+    assert!(error.message.contains("only on top-level scene video"), "{error}");
+}
+
 // ------------------------------------------------------------ audio profile --
 
 /// A delivery profile that promises one audio codec must fail rather than
