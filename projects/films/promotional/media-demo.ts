@@ -53,8 +53,8 @@ film.scene({
     background: { kind: 'starfield', base: ['#04060d', '#0a1024'], stars: 110, tint: '#9fb4e8', drift: 3, twinkle: 0.6 },
     items: [
         text({ y: 0.10, size: 50, bold: true, color: TITLE, content: '视频：逐帧解码，可指定入点', dur: 7.6 }),
-        video({ at: 0.2, src: LOOP, srcIn: 45, x: 0.5, y: 0.48, w: 0.62, h: 0.44, fit: 'contain', radius: 14, dur: 6.6, fadeIn: 0.5 }),
-        text({ at: 1.2, y: 0.76, size: 30, color: SUB, content: 'srcIn: 45 —— 从源片第 45 帧开始播', dur: 6.0 }),
+        video({ at: 0.2, src: LOOP, srcIn: 1.5, x: 0.5, y: 0.48, w: 0.62, h: 0.44, fit: 'contain', radius: 14, dur: 6.6, fadeIn: 0.5 }),
+        text({ at: 1.2, y: 0.76, size: 30, color: SUB, content: 'srcIn: 1.5s —— 从源片第 45 帧开始播', dur: 6.0 }),
         footnote({ text: '素材：films/assets/loop.mp4，由 OpenCut 自身渲染，导入时经 Media Foundation 解码', dur: 7, y: 0.90 }),
         progress(),
     ],

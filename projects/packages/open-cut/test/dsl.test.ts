@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Film, counter, layer, shape, text } from '../dist/index.js';
+import { Film, counter, layer, shape, text, video } from '../dist/index.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
@@ -141,6 +141,14 @@ test('a transition overlaps scene ranges without adding the overlap twice', () =
     assert.equal(film.durationFrames, 210);
     assert.equal(project.durationFrames, 210);
     assert.equal(project.scenes[1].transition?.frames, 30);
+});
+
+test('video source offset is authored in seconds and compiled to frames', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({ duration: 2, items: [video({ src: 'clip.mp4', srcIn: 3.5 })] });
+    const item = film.toProject().scenes[0].items?.[0];
+    assert.equal(item?.kind, 'video');
+    assert.equal(item?.srcIn, 105);
 });
 
 test('a rectangle can travel along a path without a content-progress track', () => {

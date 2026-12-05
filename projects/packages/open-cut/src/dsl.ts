@@ -158,6 +158,11 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
     if (item.kind === 'counter' && item['countDur'] !== undefined) {
         out['countDur'] = frames(item['countDur'] as number, fps);
     }
+    if (item.kind === 'video' && item['srcIn'] !== undefined) {
+        // Source offset is authored in seconds like every other item time,
+        // while the scene IR and decoder clock use frames.
+        out['srcIn'] = frames(item['srcIn'] as number, fps);
+    }
     const motion = item['anim'] as AnimInput | undefined;
     const offset = motion?.timeBase === 'local' ? atFrames : 0;
     out['anim'] = compileAnim(motion, fps, offset);
@@ -1362,7 +1367,7 @@ export function image(options: {
     return { kind: 'image', x: 0.5, y: 0.5, w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }
 
-/** A video clip; `srcIn` is the first source frame to show. */
+/** A video clip; `srcIn` is the source offset in seconds. */
 export function video(options: {
     at?: number;
     dur?: number;

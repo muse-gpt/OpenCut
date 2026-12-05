@@ -197,6 +197,7 @@ export type ItemBody =
           at: number;
           dur: number;
           src: string;
+          /** Source playback offset in seconds. */
           srcIn?: number;
           x: number;
           y: number;
