@@ -39,8 +39,8 @@ fn placed_effects_are_audible() {
     let bed = build_audio(&plan(vec![effect("whoosh", 10, 0.5)]), &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("bed");
     let start = 10 * 44_100 / 30;
     let region = &bed[start * 2..(start + 44_100 / 2) * 2];
-    let peak = region.iter().fold(0i16, |a, s| a.max(s.abs()));
-    assert!(peak > 100, "whoosh region too quiet: {peak}");
+    let peak = region.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 100.0 / 32_767.0, "whoosh region too quiet: {peak}");
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn required_clip_missing_file_fails_optional_stays_silent() {
         DecodeLimits::unbounded(),
     )
     .expect("reserved slot stays silent");
-    assert!(bed.iter().all(|s| *s == 0), "optional missing clip must be silence");
+    assert!(bed.iter().all(|s| *s == 0.0), "optional missing clip must be silence");
 }
 
 /// A host stop is observed while the bed is still being synthesized, not
@@ -177,9 +177,9 @@ fn placed_voice_is_audible_and_positioned() {
     let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("bed");
     let start = 15 * 44_100 / 30;
     let region = &bed[start * 2..(start + 44_100 / 2) * 2];
-    let peak = region.iter().fold(0i16, |a, s| a.max(s.abs()));
-    assert!(peak > 200, "voice region too quiet: {peak}");
-    assert!(bed[..start * 2].iter().all(|s| *s == 0), "nothing may sound before the placement");
+    let peak = region.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 200.0 / 32_767.0, "voice region too quiet: {peak}");
+    assert!(bed[..start * 2].iter().all(|s| *s == 0.0), "nothing may sound before the placement");
 }
 
 #[test]
@@ -187,8 +187,8 @@ fn placed_instrument_notes_and_grooves_are_audible() {
     let mut p = plan(Vec::new());
     p.notes = vec![NotePlacement { request: media_audio::InstrumentRequest::named("kick"), at_frames: 0, volume: 0.9 }];
     let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("note bed");
-    let peak = bed[..44_100].iter().fold(0i16, |a, s| a.max(s.abs()));
-    assert!(peak > 500, "kick too quiet: {peak}");
+    let peak = bed[..44_100].iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 500.0 / 32_767.0, "kick too quiet: {peak}");
 
     let mut p = plan(Vec::new());
     p.patterns = vec![PatternPlacement {
@@ -197,8 +197,8 @@ fn placed_instrument_notes_and_grooves_are_audible() {
         volume: 0.9,
     }];
     let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("groove bed");
-    let peak = bed.iter().fold(0i16, |a, s| a.max(s.abs()));
-    assert!(peak > 500, "groove too quiet: {peak}");
+    let peak = bed.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 500.0 / 32_767.0, "groove too quiet: {peak}");
 }
 
 #[test]
@@ -302,20 +302,32 @@ fn clip_fades_ramp_linearly() {
     };
 
     let flat = bed(0, 0);
-    assert!((i32::from(flat[0]) - 10_000).abs() <= 2, "no fade keeps the source level: {}", flat[0]);
+    assert!((flat[0] - 10_000.0 / 32_767.0).abs() <= 2.0 / 32_767.0, "no fade keeps the source level: {}", flat[0]);
 
     let ramp_in = bed(100, 0);
-    assert_eq!(ramp_in[0], 0, "the fade starts at silence");
-    assert!((i32::from(ramp_in[50 * 2]) - 5_000).abs() <= 3, "halfway through the fade: {}", ramp_in[50 * 2]);
-    assert!((i32::from(ramp_in[200 * 2]) - 10_000).abs() <= 2, "past the fade the source is unscaled: {}", ramp_in[200 * 2]);
+    assert_eq!(ramp_in[0], 0.0, "the fade starts at silence");
+    assert!((ramp_in[50 * 2] - 5_000.0 / 32_767.0).abs() <= 3.0 / 32_767.0, "halfway through the fade: {}", ramp_in[50 * 2]);
+    assert!(
+        (ramp_in[200 * 2] - 10_000.0 / 32_767.0).abs() <= 2.0 / 32_767.0,
+        "past the fade the source is unscaled: {}",
+        ramp_in[200 * 2]
+    );
 
     let ramp_out = bed(0, 100);
     let last = 44_100 - 1;
-    assert_eq!(ramp_out[last * 2], 0, "the last placed sample is silent");
-    assert!((i32::from(ramp_out[(last - 50) * 2]) - 5_000).abs() <= 3, "halfway out: {}", ramp_out[(last - 50) * 2]);
-    assert!((i32::from(ramp_out[0]) - 10_000).abs() <= 2, "before the fade out the source is unscaled: {}", ramp_out[0]);
+    assert_eq!(ramp_out[last * 2], 0.0, "the last placed sample is silent");
+    assert!(
+        (ramp_out[(last - 50) * 2] - 5_000.0 / 32_767.0).abs() <= 3.0 / 32_767.0,
+        "halfway out: {}",
+        ramp_out[(last - 50) * 2]
+    );
+    assert!((ramp_out[0] - 10_000.0 / 32_767.0).abs() <= 2.0 / 32_767.0, "before the fade out the source is unscaled: {}", ramp_out[0]);
 
     // A fade longer than the region never reaches unity on that side.
     let long = bed(200_000, 0);
-    assert!((0..=3).contains(&i32::from(long[50 * 2])), "a 200k fade leaves sample 50 near silence: {}", long[50 * 2]);
+    assert!(
+        (0.0..=3.0 / 32_767.0).contains(&long[50 * 2]),
+        "a 200k fade leaves sample 50 near silence: {}",
+        long[50 * 2]
+    );
 }
