@@ -69,6 +69,9 @@ export interface Animated {
     scale?: Track<number>;
     rotate?: Track<number>;
     blur?: Track<number>;
+    /** Animated crop left/top edges in normalized source coordinates. */
+    cropX?: Track<number>;
+    cropY?: Track<number>;
     follow?: Follow;
 }
 

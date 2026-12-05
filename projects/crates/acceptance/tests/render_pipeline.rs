@@ -632,6 +632,56 @@ fn source_crop_selects_the_source_rectangle_before_fitting() {
     assert!(error.message.contains("crop must stay inside the source"), "{error}");
 }
 
+#[test]
+fn animated_crop_moves_the_source_window_over_time() {
+    let dir = dir("crop");
+    let image = dir.join("quadrants-animated.png");
+    let colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]];
+    let mut pixels = Vec::new();
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            pixels.extend_from_slice(&colors[usize::from(y >= 2) * 2 + usize::from(x >= 2)]);
+        }
+    }
+    media_codec::write_png(&image, 4, 4, &pixels).expect("write quadrants");
+    let project = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 30,
+        "scenes": [{ "start": 0, "duration": 30,
+            "background": { "kind": "solid", "color": "#000000" },
+            "items": [{ "kind": "image", "at": 0, "dur": 30, "src": image.to_str().unwrap(),
+                "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0, "fit": "stretch",
+                "fade_in": 0, "fade_out": 0,
+                "crop": { "x": 0.0, "y": 0.0, "w": 0.5, "h": 1.0 },
+                "anim": { "crop_x": { "keys": [
+                    { "at": 0, "value": 0.0 },
+                    { "at": 29, "value": 0.5 }
+                ] } } }] }],
+        "audio": null
+    })
+    .to_string();
+    let red_at = |frame: u32| {
+        let pixels = render_frame_at(&project, frame).expect("animated crop frame");
+        let at = (8 * 64 + 8) * 4;
+        pixels.pixels[at] as u32 + pixels.pixels[at + 2] as u32
+    };
+    let first = red_at(0);
+    let last = red_at(29);
+    assert!(first > 240, "first frame shows the red left half: {first}");
+    assert!(last < 100, "last frame shows the blue right half: {last}");
+
+    let missing_crop = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 30,
+        "scenes": [{ "start": 0, "duration": 30, "items": [
+            { "kind": "image", "at": 0, "dur": 30, "src": image.to_str().unwrap(),
+              "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+              "anim": { "crop_x": { "keys": [{ "at": 0, "value": 0.0 }] } } }
+        ] }]
+    })
+    .to_string();
+    let error = render_frame_at(&missing_crop, 0).err().expect("crop motion without a rectangle");
+    assert!(error.message.contains("requires a static `crop` rectangle"), "{error}");
+}
+
 /// Cancellation is polled during resource preflight, so a host that gives
 /// up on a large project stops before the audio bed or any frame is built.
 #[test]

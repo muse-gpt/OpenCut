@@ -67,6 +67,7 @@ film.audio({ clips: [{ src: 'beat.wav', at: 21, volume: 0.9 }] });
 
 - `fit` is `contain`, `cover` or `stretch`; `radius` clips to rounded corners.
 - `crop` is an optional normalized source rectangle `{ x, y, w, h }` applied before `fit`. Coordinates start at the top-left; the rectangle must stay inside `0..1`. This is useful for reframing landscape footage into a vertical shot without scaling the whole scene.
+- `anim.cropX` and `anim.cropY` keyframe the crop's left/top edge in normalized source coordinates. They require a static `crop` with `w`/`h`; key values must keep that rectangle inside the source. Key times follow the node clock in seconds.
 - `srcIn` is the source offset in **seconds** (compiled to frames for the IR), so a clip can start mid-file.
 - `speed` is a positive playback multiplier (default `1`): `0.5` stretches the source to half speed and `2` consumes it twice as fast. Embedded audio uses the same source clock and is resampled with the picture; this is tape-style speed change, so pitch shifts with speed. The output `dur` remains the timeline duration.
 - `audio` opts into the container's first audio stream with `volume` (0..1) and `fadeIn`/`fadeOut` authored in seconds; omitted means the video stays silent. Its placement uses the scene-global timeline and its audible interval ends at the scene edge. Embedded audio is currently accepted only on top-level scene video, not inside layers or components.

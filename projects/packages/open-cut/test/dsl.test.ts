@@ -165,6 +165,20 @@ test('image and video source crops pass through unchanged', () => {
     assert.deepEqual(items?.[1].crop, crop);
 });
 
+test('animated crop coordinates are authored in seconds and compiled to frames', () => {
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({
+        duration: 2,
+        items: [image({
+            src: 'still.png',
+            crop: { x: 0, y: 0, w: 0.5, h: 1 },
+            anim: { cropX: [{ at: 0, value: 0 }, { at: 1, value: 0.5 }] },
+        })],
+    });
+    const anim = film.toProject().scenes[0].items?.[0].anim;
+    assert.deepEqual(anim?.cropX?.keys.map((key) => [key.at, key.value]), [[0, 0], [30, 0.5]]);
+});
+
 test('embedded video audio fade times are compiled to frames', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
     film.scene({ duration: 4, items: [video({ src: 'clip.mp4', audio: { volume: 0.7, fadeIn: 0.5, fadeOut: 1 } })] });

@@ -205,6 +205,8 @@ export type AnimInput = {
     scale?: AnimTrackInput<number>;
     rotate?: AnimTrackInput<number>;
     blur?: AnimTrackInput<number>;
+    cropX?: AnimTrackInput<number>;
+    cropY?: AnimTrackInput<number>;
     follow?: { points: Array<[number, number]>; smooth?: boolean; closed?: boolean };
 };
 
@@ -235,6 +237,8 @@ function compileAnim(input: AnimInput | Animated | undefined, fps: number, offse
     const scale = compileTrack(input.scale, fps, offsetFrames);
     const rotate = compileTrack(input.rotate, fps, offsetFrames);
     const blur = compileTrack(input.blur, fps, offsetFrames);
+    const cropX = compileTrack(input.cropX, fps, offsetFrames);
+    const cropY = compileTrack(input.cropY, fps, offsetFrames);
     if (x) anim.x = x;
     if (y) anim.y = y;
     if (opacity) anim.opacity = opacity;
@@ -243,6 +247,8 @@ function compileAnim(input: AnimInput | Animated | undefined, fps: number, offse
     if (scale) anim.scale = scale;
     if (rotate) anim.rotate = rotate;
     if (blur) anim.blur = blur;
+    if (cropX) anim.cropX = cropX;
+    if (cropY) anim.cropY = cropY;
     if (input.follow) anim.follow = input.follow;
     return anim;
 }
