@@ -164,6 +164,9 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
             // while the scene IR and decoder clock use frames.
             out['srcIn'] = frames(item['srcIn'] as number, fps);
         }
+        if (item['speed'] !== undefined && (!(item['speed'] as number) || !Number.isFinite(item['speed']) || (item['speed'] as number) <= 0)) {
+            throw new Error(`item \`${String(item.id ?? item.kind)}\`: video speed must be finite and greater than zero`);
+        }
         const audio = item['audio'] as { fadeIn?: number; fadeOut?: number } | undefined;
         if (audio) {
             out['audio'] = {
@@ -1377,12 +1380,15 @@ export function image(options: {
     return { kind: 'image', x: 0.5, y: 0.5, w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }
 
-/** A video clip; `srcIn` is the source offset in seconds. */
+/** A video clip; `srcIn` is the source offset in seconds and `speed` is the
+ *  playback multiplier (default `1`). */
 export function video(options: {
     at?: number;
     dur?: number;
     src: string;
     srcIn?: number;
+    /** Playback multiplier; `0.5` is half speed and `2` is twice speed. */
+    speed?: number;
     x?: number;
     y?: number;
     w?: number;

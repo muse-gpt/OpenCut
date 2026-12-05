@@ -199,6 +199,8 @@ export type ItemBody =
           src: string;
           /** Source playback offset in seconds. */
           srcIn?: number;
+          /** Playback multiplier; omitted or `1` is original speed. */
+          speed?: number;
           x: number;
           y: number;
           w: number;

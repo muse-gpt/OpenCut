@@ -177,6 +177,37 @@ fn embedded_video_audio_stops_at_the_scene_edge() {
 }
 
 #[test]
+fn embedded_video_audio_speed_and_invalid_speed_are_validated() {
+    let json = serde_json::json!({
+        "width": 64, "height": 64, "fps": 30, "duration_frames": 90,
+        "scenes": [{ "start": 0, "duration": 90, "items": [
+            { "kind": "video", "at": 0, "dur": 90, "src": "source.mp4", "src_in": 30,
+              "speed": 0.5, "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0,
+              "audio": { "volume": 1.0 } }
+        ] }],
+        "audio": null
+    })
+    .to_string();
+    let project: media_scene::Project = serde_json::from_str(&json).expect("speed project");
+    let plan = lower_audio(&project);
+    assert_eq!(plan.clips[0].speed, 0.5);
+    assert_eq!(plan.clips[0].offset_frames, 30);
+
+    for speed in [0.0, -1.0] {
+        let invalid = serde_json::json!({
+            "width": 64, "height": 64, "fps": 30, "duration_frames": 90,
+            "scenes": [{ "start": 0, "duration": 90, "items": [
+                { "kind": "video", "at": 0, "dur": 90, "src": "source.mp4", "speed": speed,
+                  "x": 0.5, "y": 0.5, "w": 1.0, "h": 1.0 }
+            ] }]
+        })
+        .to_string();
+        let error = render_frame_at(&invalid, 0).err().expect("invalid speed");
+        assert!(error.message.contains("video speed"), "{error}");
+    }
+}
+
+#[test]
 fn embedded_video_audio_rejects_unsupported_or_invalid_contracts() {
     let base = serde_json::json!({
         "width": 64, "height": 64, "fps": 30, "duration_frames": 90,

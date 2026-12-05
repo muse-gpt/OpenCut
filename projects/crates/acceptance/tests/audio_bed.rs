@@ -60,6 +60,7 @@ fn clip(src: &str, required: bool) -> ClipPlacement {
         at_frames: 0,
         duration_frames: None,
         offset_frames: 0,
+        speed: 1.0,
         volume: 1.0,
         fade_in_frames: 0,
         fade_out_frames: 0,
@@ -272,6 +273,42 @@ fn custom_groove_repeats_one_bar_step_lists() {
     assert_eq!(pattern.tracks[0].steps[16], 1.0, "the bar repeats");
 }
 
+/// Speed is a source-clock operation: a rising ramp must be traversed twice as
+/// fast at 2x and half as fast at 0.5x, including linear interpolation.
+#[test]
+fn clip_speed_resamples_the_source_clock() {
+    let dir = std::env::temp_dir().join("opencut-clip-speed-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("ramp.wav");
+    let samples: Vec<i16> = (0..4_000).flat_map(|i| [i * 8, 0]).collect();
+    media_codec::write_wav(wav.to_str().unwrap(), &samples, 44_100).expect("wav");
+    let src = wav.to_string_lossy().to_string();
+
+    let first_sample = |speed: f32| {
+        let mut p = plan(Vec::new());
+        p.clips = vec![ClipPlacement {
+            src: src.clone(),
+            at_frames: 0,
+            duration_frames: Some(120),
+            offset_frames: 0,
+            speed,
+            volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            required: true,
+        }];
+        let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("bed");
+        bed[2] * 32_767.0
+    };
+
+    let original = first_sample(1.0);
+    let double = first_sample(2.0);
+    let half = first_sample(0.5);
+    assert!((original - 8.0).abs() <= 0.1, "source sample one: {original}");
+    assert!((double - 16.0).abs() <= 0.1, "2x reads source sample two: {double}");
+    assert!((half - 4.0).abs() <= 0.1, "0.5x interpolates samples zero and one: {half}");
+}
+
 /// A clip fades in and out linearly over the frames declared on the placement.
 ///
 /// The upstream helper `clip_gain` is private; this case places a constant
@@ -293,6 +330,7 @@ fn clip_fades_ramp_linearly() {
             at_frames: 0,
             duration_frames: None,
             offset_frames: 0,
+            speed: 1.0,
             volume: 1.0,
             fade_in_frames: fade_in,
             fade_out_frames: fade_out,

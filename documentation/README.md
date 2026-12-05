@@ -59,7 +59,7 @@ film.scene({
     duration: 8,
     items: [
         image({ src: 'poster.png', x: 0.27, y: 0.44, w: 0.3, h: 0.46, fit: 'contain', radius: 16 }),
-        video({ src: 'loop.mp4', srcIn: 1.5, x: 0.73, y: 0.44, w: 0.3, h: 0.46, fit: 'cover', audio: { volume: 0.4, fadeIn: 0.2, fadeOut: 0.3 } }),
+        video({ src: 'loop.mp4', srcIn: 1.5, speed: 0.5, x: 0.73, y: 0.44, w: 0.3, h: 0.46, fit: 'cover', audio: { volume: 0.4, fadeIn: 0.2, fadeOut: 0.3 } }),
     ],
 });
 film.audio({ clips: [{ src: 'beat.wav', at: 21, volume: 0.9 }] });
@@ -67,6 +67,7 @@ film.audio({ clips: [{ src: 'beat.wav', at: 21, volume: 0.9 }] });
 
 - `fit` is `contain`, `cover` or `stretch`; `radius` clips to rounded corners.
 - `srcIn` is the source offset in **seconds** (compiled to frames for the IR), so a clip can start mid-file.
+- `speed` is a positive playback multiplier (default `1`): `0.5` stretches the source to half speed and `2` consumes it twice as fast. Embedded audio uses the same source clock and is resampled with the picture; this is tape-style speed change, so pitch shifts with speed. The output `dur` remains the timeline duration.
 - `audio` opts into the container's first audio stream with `volume` (0..1) and `fadeIn`/`fadeOut` authored in seconds; omitted means the video stays silent. Its placement uses the scene-global timeline and its audible interval ends at the scene edge. Embedded audio is currently accepted only on top-level scene video, not inside layers or components.
 - Required sources are preflighted before the encoder opens: a missing or undecodable asset aborts the run with a located error instead of producing a silently incomplete film. Declare `required: false` for an intentional empty slot.
 - Relative paths are resolved against the process working directory; Media Foundation needs absolute paths and the core converts them.

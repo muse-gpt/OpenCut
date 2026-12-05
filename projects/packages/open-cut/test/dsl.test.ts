@@ -143,12 +143,17 @@ test('a transition overlaps scene ranges without adding the overlap twice', () =
     assert.equal(project.scenes[1].transition?.frames, 30);
 });
 
-test('video source offset is authored in seconds and compiled to frames', () => {
+test('video source offset and speed pass through the authoring contract', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
-    film.scene({ duration: 2, items: [video({ src: 'clip.mp4', srcIn: 3.5 })] });
+    film.scene({ duration: 2, items: [video({ src: 'clip.mp4', srcIn: 3.5, speed: 0.5 })] });
     const item = film.toProject().scenes[0].items?.[0];
     assert.equal(item?.kind, 'video');
     assert.equal(item?.srcIn, 105);
+    assert.equal(item?.speed, 0.5);
+
+    const invalid = new Film({ width: 320, height: 180, fps: 30 });
+    invalid.scene({ duration: 2, items: [video({ src: 'clip.mp4', speed: 0 })] });
+    assert.throws(() => invalid.toProject(), /video speed must be finite and greater than zero/);
 });
 
 test('embedded video audio fade times are compiled to frames', () => {
