@@ -31,7 +31,7 @@ fn plan(sfx: Vec<SfxPlacement>) -> AudioPlan {
 }
 
 fn effect(family: &str, at_frames: u32, volume: f32) -> SfxPlacement {
-    SfxPlacement { request: SfxRequest::family(family), at_frames, volume }
+    SfxPlacement { request: SfxRequest::family(family), at_frames, onset: None, volume }
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn placed_voice_is_audible_and_positioned() {
 #[test]
 fn placed_instrument_notes_and_grooves_are_audible() {
     let mut p = plan(Vec::new());
-    p.notes = vec![NotePlacement { request: media_audio::InstrumentRequest::named("kick"), at_frames: 0, volume: 0.9 }];
+    p.notes = vec![NotePlacement { request: media_audio::InstrumentRequest::named("kick"), at_frames: 0, onset: None, volume: 0.9 }];
     let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("note bed");
     let peak = bed[..44_100].iter().fold(0.0f32, |a, s| a.max(s.abs()));
     assert!(peak > 500.0 / 32_767.0, "kick too quiet: {peak}");
