@@ -385,6 +385,8 @@ export interface FrameLookup {
     cues: string[];
 }
 
+export type AudioRenderOptions = Pick<RenderOptions, 'startFrame' | 'endFrame' | 'cancelFile' | 'limiterCeilingDb' | 'loudnessTargetLufs'>;
+
 export interface NativeBinding {
     version(): string;
     build(): BuildInfo;
@@ -392,6 +394,7 @@ export interface NativeBinding {
     /** WGSL bundles for the GPU compositor operators, as a JSON string. */
     gpuShaderBundles(): string;
     renderProject(options: { project: string; out: string } & RenderOptions): RenderResult;
+    renderAudio(options: { project: string; out: string } & AudioRenderOptions): { samples: number };
     previewRange(options: { project: string; out: string } & PreviewRangeOptions): RenderResult;
     openGui(options: GuiOpenOptions): { opened: boolean; reason?: string; title?: string };
     pumpEvents(): boolean;

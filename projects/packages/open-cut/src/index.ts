@@ -54,6 +54,7 @@ export type {
     ProductionCounts,
     ProductionReport,
     RenderOptions,
+    AudioRenderOptions,
     RenderResult,
     RenderTimings,
     RecoveredFailure,
@@ -72,6 +73,7 @@ export { native } from './native.js';
 export type { RenderCheck } from './verify.js';
 export { verifyRender } from './verify.js';
 export type * from './types.js';
+export type { AudioSelection } from './audition.js';
 
 import { native } from './native.js';
 import type { ArchiveReport, AssetDigest, BuildInfo, DeliveryReport } from './native.js';

@@ -6,8 +6,10 @@
  */
 import { resolveCompositor } from './compositor.js';
 import { native } from './native.js';
+import { audition, type AudioSelection } from './audition.js';
 import type {
     ArchiveReport,
+    AudioRenderOptions,
     CoverCandidate,
     CueRevision,
     FrameLookup,
@@ -26,6 +28,7 @@ import type {
     Adjustments,
     Animated,
     AudioSpec,
+    AudioRoute,
     Background,
     BarSeries,
     CodeTheme,
@@ -401,18 +404,19 @@ export class Film {
      *  converts them to frames for the IR. Effects, songs, instruments and
      *  grooves are synthesized by the core; audio files are only decoded. */
     audio(spec: {
-        bgm?: { volume?: number; mood?: 'pad' } | null;
-        narration?: { wav: string; delay?: number; volume?: number } | null;
+        bgm?: AudioSpec['bgm'];
+        narration?: AudioRoute & { wav: string; delay?: number; volume?: number } | null;
         sfx?: SfxInput[];
         voice?: VoiceInput[];
         notes?: NoteInput[];
         patterns?: PatternInput[];
-        clips?: Array<{ src: string; at?: number; dur?: number; offset?: number; volume?: number; fadeIn?: number; fadeOut?: number; required?: boolean }>;
+        clips?: Array<AudioRoute & { src: string; at?: number; dur?: number; offset?: number; volume?: number; fadeIn?: number; fadeOut?: number; required?: boolean }>;
     }): this {
         this.audioSpec = {
             bgm: spec.bgm,
             narration: spec.narration
-                ? { wav: spec.narration.wav, delayFrames: frames(spec.narration.delay ?? 0, this.fps), volume: spec.narration.volume }
+                ? { track: spec.narration.track, group: spec.narration.group, wav: spec.narration.wav,
+                    delayFrames: frames(spec.narration.delay ?? 0, this.fps), volume: spec.narration.volume }
                 : null,
             sfx: (spec.sfx ?? []).map((sfx) => ({ ...sfx, at: frames(sfx.at, this.fps) })),
             voice: (spec.voice ?? []).map((voice) => ({ ...voice, at: frames(voice.at, this.fps) })),
@@ -420,6 +424,8 @@ export class Film {
             patterns: (spec.patterns ?? []).map((pattern) => ({ ...pattern, at: frames(pattern.at, this.fps) })),
             clips: (spec.clips ?? []).map((clip) => ({
                 src: clip.src,
+                track: clip.track,
+                group: clip.group,
                 at: frames(clip.at ?? 0, this.fps),
                 dur: clip.dur === undefined ? null : frames(clip.dur, this.fps),
                 offsetFrames: frames(clip.offset ?? 0, this.fps),
@@ -984,6 +990,14 @@ export class Film {
         });
     }
 
+    /** Export stereo float WAV. Omit mastering options for summable stems.
+     *  Ranges keep incoming tails and use the entire mix for normalization. */
+    renderAudio(outPath: string, options: AudioRenderOptions & AudioSelection = {}): { samples: number } {
+        const { solo, mute, ...render } = options;
+        const project = audition(this.toProject(), { solo, mute });
+        return native.renderAudio({ ...render, project: JSON.stringify(toWire(project)), out: outPath });
+    }
+
     /** Renders the compiled project into `outPath` (MP4).
      *
      * `startFrame`/`endFrame` export a half-open interval (renumbered from
@@ -1447,7 +1461,7 @@ export function video(options: {
     fadeOut?: number;
     required?: boolean;
     /** Opt into the container's first audio stream; omitted means silent. */
-    audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
+    audio?: AudioRoute & { volume?: number; fadeIn?: number; fadeOut?: number };
     /** Normalized source rectangle applied before `fit`. */
     crop?: { x: number; y: number; w: number; h: number };
 }): ItemInput {

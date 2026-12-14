@@ -219,7 +219,7 @@ export type ItemBody =
           fadeOut?: number;
           required?: boolean;
           /** Embedded-audio contract; omitted keeps legacy silent video. */
-          audio?: { volume?: number; fadeIn?: number; fadeOut?: number };
+          audio?: AudioRoute & { volume?: number; fadeIn?: number; fadeOut?: number };
           /** Normalized source rectangle applied before `fit`. */
           crop?: { x: number; y: number; w: number; h: number };
       }
@@ -368,12 +368,18 @@ export interface TextSpan {
     bold?: boolean;
 }
 
-export interface BgmSpec {
+/** Stable authoring identity. Unlabelled sources use their family name. */
+export interface AudioRoute {
+    track?: string;
+    group?: string;
+}
+
+export interface BgmSpec extends AudioRoute {
     volume?: number;
     mood?: 'pad';
 }
 
-export interface NarrationSpec {
+export interface NarrationSpec extends AudioRoute {
     wav: string;
     delayFrames?: number;
     volume?: number;
@@ -387,7 +393,7 @@ export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub
  * or `preset` (a catalogue name) — never both — and any optional parameter
  * overrides the resolved base spec.
  */
-export interface SfxSpec {
+export interface SfxSpec extends AudioRoute {
     at: number;
     volume?: number;
     kind?: SfxFamily;
@@ -427,7 +433,7 @@ export interface VoiceSpec {
 }
 
 /** One synthesized song placed at `at` frames. */
-export interface VoicePlacementSpec {
+export interface VoicePlacementSpec extends AudioRoute {
     at: number;
     volume?: number;
     song: VoiceSpec;
@@ -454,7 +460,7 @@ export type InstrumentName =
     | 'strings';
 
 /** One instrument hit placed at `at` frames (`note` is a MIDI number). */
-export interface NoteSpec {
+export interface NoteSpec extends AudioRoute {
     at: number;
     instrument: InstrumentName;
     note?: number;
@@ -481,7 +487,7 @@ export interface PatternTrackSpec {
  * union is what turns "forgot to say which groove" into a compile error
  * instead of a render-time rejection.
  */
-export type PatternSpec = {
+export type PatternSpec = AudioRoute & {
     at: number;
     bpm?: number;
     bars?: number;
@@ -497,7 +503,7 @@ export type SfxInput = SfxSpec;
 /** Voice input in the authoring surface (`at` in seconds). */
 export type VoiceInput = VoicePlacementSpec;
 
-export interface AudioClipSpec {
+export interface AudioClipSpec extends AudioRoute {
     src: string;
     at: number;
     dur?: number | null;

@@ -132,6 +132,16 @@ fn gpu_shader_bundles(ctx: CallContext) -> Result<JsValue> {
 /// the calling thread, so cancellation is driven from outside this process.
 #[function(js_name = "renderProject")]
 fn render_project(ctx: CallContext) -> Result<JsValue> {
+    render_output(ctx, false)
+}
+
+/// Write the film mix as stereo float WAV and return the sample count per channel.
+#[function(js_name = "renderAudio")]
+fn render_audio(ctx: CallContext) -> Result<JsValue> {
+    render_output(ctx, true)
+}
+
+fn render_output(ctx: CallContext, audio_only: bool) -> Result<JsValue> {
     let arg = ctx
         .args()
         .first()
@@ -176,6 +186,10 @@ fn render_project(ctx: CallContext) -> Result<JsValue> {
         compositor: compositor.as_deref(),
         ..Default::default()
     };
+    if audio_only {
+        let samples = media::render::render_audio_with(&project, path, &options).map_err(core_error)?;
+        return json_to_js(ctx.env(), &json!({ "samples": samples }));
+    }
     let stats = media::render::render_project_with(&project, path, &options, &mut |done, total| {
         if done == total || done % 30 == 0 {
             println!("opencut: frame {done}/{total}");
@@ -1282,6 +1296,7 @@ register_module![
     gpu_status,
     gpu_shader_bundles,
     render_project,
+    render_audio,
     preview_frame,
     validate_production,
     plan_tasks,
