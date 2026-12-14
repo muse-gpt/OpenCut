@@ -1,6 +1,6 @@
 /**
  * UMBRA • an imaginary eclipse in three woodcut plates.
- * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry] [--stems]
+ * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry | --mix] [--stems]
  * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
  */
 import { pathToFileURL } from 'node:url';
@@ -254,13 +254,23 @@ export const mix = {
         ],
     },
 };
-film.audio(mix);
+// Keep the room, gain and score fixed for the Foley comparison.
+export const foley = {
+    ...mix,
+    sfx: mix.sfx.map((event): SfxInput => {
+        if (event.track === 'air') return { ...event, kind: 'valley-wind' };
+        if (event.track === 'wings') return { ...event, kind: event.at < 4 ? 'wing' : 'flock' };
+        return event;
+    }),
+};
+film.audio(foley);
 export default film;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const baseline = process.argv.includes('--original');
     if (baseline) film.audio(original);
     else if (process.argv.includes('--arrangement')) film.audio(arrangement);
     else if (process.argv.includes('--dry')) film.audio(performance);
+    else if (process.argv.includes('--mix')) film.audio(mix);
     if (process.argv.includes('--stems')) {
         const base = process.argv[2] ?? 'umbra.mp4';
         film.renderAudio(base + '.mix.wav');
