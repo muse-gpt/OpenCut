@@ -5,10 +5,48 @@
  * to the world buffer where a push-in scales and crops it.
  */
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { Film, counter, image, layer, shape, text, video } from '../dist/index.js';
+import { Film, counter, image, instance, layer, shape, text, video } from '../dist/index.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
+
+test('the project clock keeps component content in sync on both sides of a crossfade', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-project-clock-'));
+    const out = join(dir, 'frame.png');
+    const fps = 24;
+    const box = { x: 0.5, y: 0.5, w: 1, h: 1, fadeIn: 0, fadeOut: 0 };
+    const makeFilm = (incomingOrigin?: number) => new Film({ width: 64, height: 64, fps })
+        .component('subject', [
+            shape({ ...box, shape: 'rect', color: '#ff0000', at: 0, dur: 1 / fps }),
+            shape({ ...box, shape: 'rect', color: '#0000ff', at: 1 / fps, dur: 5 / fps }),
+        ])
+        .scene({ duration: 4 / fps, items: [instance({ ...box, component: 'subject', projectOrigin: 1 / fps, dur: 4 / fps })] })
+        .scene({ duration: 4 / fps, transition: { kind: 'crossfade', duration: 2 / fps },
+            items: [instance({ ...box, component: 'subject', projectOrigin: incomingOrigin, dur: 4 / fps })] });
+    const film = makeFilm(1 / fps);
+    const preview = (source: Film, frame: number) => {
+        source.preview(frame, out);
+        return readFileSync(out);
+    };
+    try {
+        assert.equal(film.toProject().scenes[1].items[0].projectOrigin, 1);
+        const red = preview(film, 1);
+        const overlap = preview(film, 2);
+        const blue = preview(film, 4);
+        assert.notDeepEqual(blue, red);
+        assert.deepEqual(overlap, blue);
+        assert.notDeepEqual(preview(makeFilm(), 2), blue);
+        for (const invalid of [-1, NaN, Infinity, 2 ** 32 / fps]) {
+            assert.throws(() => makeFilm(invalid).toProject(), /projectOrigin/);
+        }
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
 
 test('held drawings share rounded boundaries and cut without a fade or a trailing frame', () => {
     const film = new Film({ fps: 24 });

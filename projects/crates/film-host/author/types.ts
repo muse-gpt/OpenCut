@@ -323,6 +323,8 @@ export type ItemBody =
           dur: number;
           /** Id of a `components` entry. */
           component: string;
+          /** Absolute project frame at which the component content starts. */
+          projectOrigin?: number;
           x: number;
           y: number;
           w: number;

@@ -161,6 +161,13 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
     if (item.kind === 'counter' && item['countDur'] !== undefined) {
         out['countDur'] = frames(item['countDur'] as number, fps);
     }
+    if (item.kind === 'instance' && item['projectOrigin'] !== undefined) {
+        const origin = item['projectOrigin'];
+        if (typeof origin !== 'number' || !Number.isFinite(origin) || origin < 0 || frames(origin, fps) > 0xffff_ffff) {
+            throw new RangeError('instance projectOrigin must be a nonnegative time in seconds within the project frame clock');
+        }
+        out['projectOrigin'] = frames(origin, fps);
+    }
     if (item.kind === 'video') {
         if (item['srcIn'] !== undefined) {
             // Source offset is authored in seconds like every other item time,
@@ -1551,6 +1558,8 @@ export function instance(options: {
     at?: number;
     dur?: number;
     component: string;
+    /** Absolute project time in seconds. When omitted, content starts at the placement. */
+    projectOrigin?: number;
     x: number;
     y: number;
     w?: number;
