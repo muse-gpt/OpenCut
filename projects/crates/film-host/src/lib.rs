@@ -52,6 +52,63 @@ pub fn render_audio(ctx: CallContext) -> Result<JsValue> {
     render_output(ctx, true)
 }
 
+#[derive(Default)]
+struct Auditions {
+    next: u32,
+    sessions: std::collections::BTreeMap<u32, media::render::AudioAuditionSession>,
+}
+
+thread_local! {
+    static AUDITIONS: std::cell::RefCell<Auditions> = std::cell::RefCell::new(Auditions::default());
+}
+
+/// Open a pre-mastering audition for a fixed project and track selection.
+/// The handle belongs to this addon thread and must be explicitly closed.
+pub fn open_audio_audition(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx.args().first().copied().ok_or_else(|| Error::new("missing audition options"))?;
+    let project = arg.get_named("project")?.as_string()?;
+    let selection = optional_string(arg, "selection")?.unwrap_or_else(|| "{}".to_owned());
+    let selection = serde_json::from_str(&selection).map_err(|e| Error::new(format!("invalid audio selection: {e}")))?;
+    AUDITIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.sessions.len() >= 8 {
+            return Err(Error::new("too many audio auditions; close an existing handle"));
+        }
+        let id = slot.next.checked_add(1).ok_or_else(|| Error::new("audition handles exhausted"))?;
+        let session = media::render::open_audio_audition_default(&project, &selection).map_err(core_error)?;
+        let result = json_to_js(ctx.env(), &json!({"session": id, "sampleRate": session.sample_rate()}))?;
+        slot.next = id;
+        slot.sessions.insert(id, session);
+        Ok(result)
+    })
+}
+
+/// Write a frame interval from an open audition, with waveform and work report.
+pub fn read_audio_audition(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx.args().first().copied().ok_or_else(|| Error::new("missing audition options"))?;
+    let id = optional_u32(arg, "session")?.ok_or_else(|| Error::new("missing audition session"))?;
+    let start = optional_u32(arg, "startFrame")?.ok_or_else(|| Error::new("missing startFrame"))?;
+    let end = optional_u32(arg, "endFrame")?.ok_or_else(|| Error::new("missing endFrame"))?;
+    let out = arg.get_named("out")?.as_string()?;
+    let cancel_file = optional_string(arg, "cancelFile")?;
+    let cancel = || cancel_file.as_ref().is_some_and(|p| std::path::Path::new(p).exists());
+    let (preview, processed, max_block_frames) = AUDITIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let session = slot.sessions.get_mut(&id).ok_or_else(|| Error::new("unknown audio audition session"))?;
+        session.write_wav(FrameRange { start, end }, std::path::Path::new(&out), &cancel).map_err(core_error)
+    })?;
+    json_to_js(ctx.env(), &json!({"preview": preview, "processedStart": processed.start,
+        "processedEnd": processed.end, "maxBlockFrames": max_block_frames}))
+}
+
+/// Release a previously opened audition and its cached assets.
+pub fn close_audio_audition(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx.args().first().copied().ok_or_else(|| Error::new("missing audition options"))?;
+    let id = optional_u32(arg, "session")?.ok_or_else(|| Error::new("missing audition session"))?;
+    let closed = AUDITIONS.with(|slot| slot.borrow_mut().sessions.remove(&id).is_some());
+    json_to_js(ctx.env(), &json!(closed))
+}
+
 fn render_output(ctx: CallContext, audio_only: bool) -> Result<JsValue> {
     let arg = ctx
         .args()
@@ -1018,6 +1075,9 @@ macro_rules! register_film_module {
             render_project => "renderProject",
             monitor_tracks => "monitorTracks",
             render_audio => "renderAudio",
+            open_audio_audition => "openAudioAudition",
+            read_audio_audition => "readAudioAudition",
+            close_audio_audition => "closeAudioAudition",
             preview_frame => "previewFrame",
             validate_production => "validateProduction",
             plan_tasks => "planTasks",

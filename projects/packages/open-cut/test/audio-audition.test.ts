@@ -187,6 +187,41 @@ test('room tails survive seeks and a dry detector ducks only the named target', 
     }
 });
 
+test('a stateful audition reuses mix state and preserves output on cancellation', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-session-'));
+    const out = join(dir, 'mix.wav');
+    const film = new Film({ width: 320, height: 180, fps: 24 });
+    film.scene({ duration: 2, items: [] });
+    film.audio({ notes: [{ track: 'key', instrument: 'kick', at: 0.5, duration: 0.2 }],
+        mix: { size: 0.5, tail: 1.4, tracks: [{ track: 'key', send: 0.6 }] } });
+    try {
+        // Exercise the runtime guard as well as the compile-time selection type.
+        assert.throws(() => film.openAudioAudition({ dry: true } as never), /renderAudio/);
+        film.renderAudio(out, { solo: ['key'] });
+        const full = readFileSync(out);
+        const session = film.openAudioAudition({ solo: ['key'] });
+        try {
+            assert.equal(session.sampleRate, 44100);
+            session.read(out, { startFrame: 0, endFrame: 24 });
+            const first = readFileSync(out);
+            assert.throws(() => session.read(out, { startFrame: 24, endFrame: 48, cancelFile: out }), /cancel/i);
+            assert.deepEqual(readFileSync(out), first);
+            const result = session.read(out, { startFrame: 24, endFrame: 48 });
+            assert.deepEqual([result.processedStart, result.processedEnd], [44100, 88200]);
+            assert.equal(result.preview.samples, 44100);
+            assert.ok(result.preview.peaks.some(peak => peak > 0));
+            assert.deepEqual(readFileSync(out).subarray(44), full.subarray(44 + 44100 * 8));
+        } finally {
+            session.close();
+        }
+        session.close();
+        assert.throws(() => session.read(out, { startFrame: 0, endFrame: 24 }), /closed/);
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
+
 test('float stems null against the mix, range mastering preserves tails and failures preserve output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-audition-'));
     const out = join(dir, 'mix.wav');

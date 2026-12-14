@@ -6,7 +6,7 @@
  */
 import { resolveCompositor } from './compositor.js';
 import { native } from '../native.js';
-import type { AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
+import type { AudioAuditionSelection, AudioAuditionSession, AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 import type {
     ArchiveReport,
     AudioRenderOptions,
@@ -1038,6 +1038,30 @@ export class Film {
         const { solo, mute, dry, ...render } = options;
         const selection = JSON.stringify({ solo, mute, dry });
         return native.renderAudio({ ...render, selection, project: JSON.stringify(toWire(this.toProject())), out: outPath });
+    }
+
+    /** Snapshot this film and its track selection for repeated interval auditions.
+     *  Requires a mix console. Close the session when finished and reopen after editing. */
+    openAudioAudition(options: AudioAuditionSelection = {}): AudioAuditionSession {
+        const { solo, mute, dry } = options;
+        if (dry) throw new Error('Dry audio is only supported by renderAudio');
+        const { session, sampleRate } = native.openAudioAudition({
+            project: JSON.stringify(toWire(this.toProject())),
+            selection: JSON.stringify({ solo, mute }),
+        });
+        let closed = false;
+        return {
+            sampleRate,
+            read(outPath, range) {
+                if (closed) throw new Error('Audio audition session is closed');
+                return native.readAudioAudition({ ...range, session, out: outPath });
+            },
+            close() {
+                if (closed) return;
+                native.closeAudioAudition({ session });
+                closed = true;
+            },
+        };
     }
 
     /** Renders the compiled project into `outPath` (MP4).
