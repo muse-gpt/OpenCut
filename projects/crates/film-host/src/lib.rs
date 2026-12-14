@@ -776,12 +776,13 @@ impl Fnv {
     }
 }
 
-/// Stable key for one preview: renderer version, project JSON, range, scale.
-fn preview_key(project: &str, range: FrameRange, scale: Option<f32>) -> String {
+/// Stable key for a validated preview and its renderer settings.
+fn preview_key(dependencies: &str, range: FrameRange, scale: Option<f32>) -> String {
     let mut hash = Fnv::new();
+    hash.write(b"preview-dependencies-v1:");
     hash.write(env!("CARGO_PKG_VERSION").as_bytes());
     hash.write(b"\x1f");
-    hash.write(project.as_bytes());
+    hash.write(dependencies.as_bytes());
     hash.write(b"\x1f");
     hash.write(&range.start.to_le_bytes());
     hash.write(&range.end.to_le_bytes());
@@ -806,10 +807,14 @@ pub fn render_range_cached(
     if range.end <= range.start {
         return Err(Error::new("invalid_input: endFrame must be greater than startFrame"));
     }
-    let key = preview_key(project, range, scale);
+    let scaled = scaled_project(project, scale)?;
+    let request_hash = media::types::digest(scaled.as_bytes());
+    let dependencies = media::render::render::preview_dependency_digest(&scaled, range).map_err(core_error)?;
+    let key = preview_key(&dependencies, range, scale);
     let Some(cache) = cache else {
-        let stats = render_range(project, out, range, scale, progress)?;
+        let stats = render_range(&scaled, out, range, None, progress)?;
         let mut data = to_json(&stats);
+        data["requestProjectHash"] = json!(request_hash);
         data["cacheKey"] = json!(key);
         data["cached"] = json!(false);
         return Ok((data, false));
@@ -825,19 +830,21 @@ pub fn render_range_cached(
                 data["out"] = json!(out.to_string_lossy());
                 data["bytes"] = json!(metadata.len());
                 data["backend"] = json!("cache");
+                data["requestProjectHash"] = json!(request_hash);
                 data["cacheKey"] = json!(key);
                 data["cached"] = json!(true);
                 return Ok((data, true));
             }
         }
     }
-    let stats = render_range(project, &cached, range, scale, progress)?;
+    let stats = render_range(&scaled, &cached, range, None, progress)?;
     let mut data = to_json(&stats);
     if let Err(error) = std::fs::write(&sidecar, data.to_string()) {
         eprintln!("film: cannot write preview cache sidecar: {error}");
     }
     copy_file(&cached, out)?;
     data["out"] = json!(out.to_string_lossy());
+    data["requestProjectHash"] = json!(request_hash);
     data["cacheKey"] = json!(key);
     data["cached"] = json!(false);
     Ok((data, false))
