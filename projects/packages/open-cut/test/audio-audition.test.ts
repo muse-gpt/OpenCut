@@ -43,6 +43,46 @@ test('a performed onset moves actual PCM by samples, including a cropped pickup'
     }
 });
 
+test('room tails survive seeks and a dry detector ducks only the named target', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-console-'));
+    const out = join(dir, 'mix.wav');
+    const film = new Film({ width: 320, height: 180, fps: 24 });
+    film.scene({ duration: 2, items: [] });
+    const notes = [
+        { track: 'key', instrument: 'kick', at: 0.5, duration: 0.2, pan: -1 },
+        { track: 'pad', instrument: 'strings', at: 0, duration: 1.5, pan: 1 },
+    ] as const;
+    const read = (opts: Parameters<typeof film.renderAudio>[1] = {}) => {
+        film.renderAudio(out, opts);
+        const bytes = readFileSync(out);
+        return new Float32Array(bytes.buffer, bytes.byteOffset + 44, (bytes.length - 44) / 4);
+    };
+    try {
+        film.audio({ notes: [...notes] });
+        const original = read();
+        film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1.4, tracks: [{ track: 'pad', duck: ['key', 9] }] } });
+        assert.deepEqual(read({ dry: true }), original);
+        const ducked = read();
+        const power = (x: Float32Array, start: number, end: number, ch: number) => {
+            let sum = 0;
+            for (let i = start * 44100; i < end * 44100; i++) sum += x[2 * i + ch]! ** 2;
+            return sum;
+        };
+        assert.ok(power(ducked, 0.5, 0.6, 1) < 0.6 * power(original, 0.5, 0.6, 1));
+        assert.ok(Math.abs(power(ducked, 0.5, 0.6, 0) - power(original, 0.5, 0.6, 0)) < 0.01);
+        assert.deepEqual(read({ solo: ['pad'] }), read({ solo: ['pad'], dry: true }));
+        film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1.4, tracks: [{ track: 'key', send: 0.6 }] } });
+        const wet = read({ solo: ['key'] });
+        assert.ok(power(wet, 1, 1.5, 1) > 0.000001);
+        assert.deepEqual(read({ solo: ['key'], startFrame: 24, endFrame: 36 }), wet.slice(88200, 132300));
+        film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1, tracks: [{ track: 'key', duck: ['key', 5] }] } });
+        assert.throws(() => read(), /sidechain/);
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
+
 test('float stems null against the mix, range mastering preserves tails and failures preserve output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-audition-'));
     const out = join(dir, 'mix.wav');

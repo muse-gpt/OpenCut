@@ -404,6 +404,7 @@ export class Film {
      *  converts them to frames for the IR. Effects, songs, instruments and
      *  grooves are synthesized by the core; audio files are only decoded. */
     audio(spec: {
+        mix?: AudioSpec['mix'];
         bgm?: AudioSpec['bgm'];
         narration?: AudioRoute & { wav: string; delay?: number; volume?: number } | null;
         sfx?: SfxInput[];
@@ -413,6 +414,7 @@ export class Film {
         clips?: Array<AudioRoute & { src: string; at?: number; dur?: number; offset?: number; volume?: number; fadeIn?: number; fadeOut?: number; required?: boolean }>;
     }): this {
         this.audioSpec = {
+            mix: spec.mix,
             bgm: spec.bgm,
             narration: spec.narration
                 ? { track: spec.narration.track, group: spec.narration.group, wav: spec.narration.wav,
@@ -993,8 +995,8 @@ export class Film {
     /** Export stereo float WAV. Omit mastering options for summable stems.
      *  Ranges keep incoming tails and use the entire mix for normalization. */
     renderAudio(outPath: string, options: AudioRenderOptions & AudioSelection = {}): { samples: number } {
-        const { solo, mute, ...render } = options;
-        const project = audition(this.toProject(), { solo, mute });
+        const { solo, mute, dry, ...render } = options;
+        const project = audition(this.toProject(), { solo, mute, dry });
         return native.renderAudio({ ...render, project: JSON.stringify(toWire(project)), out: outPath });
     }
 

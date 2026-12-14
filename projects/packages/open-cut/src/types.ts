@@ -527,6 +527,12 @@ export interface AudioClipSpec extends AudioRoute {
 }
 
 export interface AudioSpec {
+    /** One shared room. Duck uses a dry detector track and a maximum reduction in dB. */
+    mix?: {
+        size: number;
+        tail: number;
+        tracks: Array<{ track: string; gain?: number; send?: number; duck?: [key: string, depthDb: number] }>;
+    };
     bgm?: BgmSpec | null;
     narration?: NarrationSpec | null;
     sfx?: SfxSpec[];

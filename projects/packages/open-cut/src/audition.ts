@@ -2,6 +2,8 @@ import type { AudioRoute, Project } from './types.js';
 
 /** Track and group names share one selection space. Mute wins over solo. */
 export interface AudioSelection {
+    /** Bypass the console. Use this for linear, summable source stems. */
+    dry?: boolean;
     solo?: readonly string[];
     mute?: readonly string[];
 }
@@ -12,6 +14,7 @@ export function audition(project: Project, selection: AudioSelection): Project {
     const seen = new Set<string>();
     const tracks = new Map<string, string | undefined>();
     const groups = new Set<string>();
+    const active = new Set<string>();
     function audible(route: AudioRoute, family: string): boolean {
         const { track = family, group } = route;
         if (!track.trim() || (group !== undefined && !group.trim())) throw new Error('Empty audio track or group');
@@ -23,7 +26,9 @@ export function audition(project: Project, selection: AudioSelection): Project {
             seen.add(group);
         }
         const matches = (name: string) => name === track || name === group;
-        return (!solo.length || solo.some(matches)) && !mute.some(matches);
+        const include = (!solo.length || solo.some(matches)) && !mute.some(matches);
+        if (include) active.add(track);
+        return include;
     }
     const audio = project.audio;
     if (audio) {
@@ -47,5 +52,20 @@ export function audition(project: Project, selection: AudioSelection): Project {
     }
     for (const group of groups) if (tracks.has(group)) throw new Error(`Ambiguous audio track and group: ${group}`);
     for (const name of [...solo, ...mute]) if (!seen.has(name)) throw new Error(`Unknown audio track or group: ${name}`);
+    if (audio?.mix && project.audio && !selection.dry) {
+        // Prove routing before filtering. An intentionally muted key releases
+        // its target, while an unknown key is always an authoring error.
+        const ids = new Set<string>();
+        for (const s of audio.mix.tracks) {
+            if (!tracks.has(s.track) || ids.has(s.track)) throw new Error(`Invalid or duplicate mix track: ${s.track}`);
+            if (s.duck && (!tracks.has(s.duck[0]) || s.duck[0] === s.track)) throw new Error(`Invalid sidechain: ${s.duck[0]}`);
+            ids.add(s.track);
+        }
+        project.audio.mix = {
+            ...audio.mix,
+            tracks: audio.mix.tracks.filter(s => active.has(s.track)).map(s =>
+                s.duck && !active.has(s.duck[0]) ? { ...s, duck: undefined } : s),
+        };
+    }
     return project;
 }
