@@ -169,6 +169,16 @@ test('room tails survive seeks and a dry detector ducks only the named target', 
         const wet = read({ solo: ['key'] });
         assert.ok(power(wet, 1, 1.5, 1) > 0.000001);
         assert.deepEqual(read({ solo: ['key'], startFrame: 24, endFrame: 36 }), wet.slice(88200, 132300));
+        film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1.4, tracks: [
+            { track: 'pad', gainPoints: [[0, 0], [12, 0], [24, 1]], panPoints: [[0, -1], [12, 0]] },
+        ] } });
+        const automated = read({ solo: ['pad'] });
+        assert.equal(power(automated, 0, 0.5, 1), 0);
+        assert.equal(power(automated, 1, 1.25, 1), power(original, 1, 1.25, 1));
+        film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1.4, tracks: [
+            { track: 'key', gain: 0, send: 0.6, preFader: true },
+        ] } });
+        assert.ok(power(read({ solo: ['key'] }), 1, 1.5, 1) > 0.000001);
         film.audio({ notes: [...notes], mix: { size: 0.5, tail: 1, tracks: [{ track: 'key', duck: ['key', 5] }] } });
         assert.throws(() => read(), /sidechain/);
     } finally {

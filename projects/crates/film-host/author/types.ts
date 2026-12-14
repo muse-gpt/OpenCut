@@ -541,7 +541,19 @@ export interface AudioSpec {
     mix?: {
         size: number;
         tail: number;
-        tracks: Array<{ track: string; gain?: number; send?: number; duck?: [key: string, depthDb: number] }>;
+        tracks: Array<{
+            track: string;
+            gain?: number;
+            /** Stereo balance, from -1 (left) to 1 (right), without crossfeed. */
+            pan?: number;
+            /** Absolute values keyed by project frame; linearly interpolated. */
+            gainPoints?: Array<[frame: number, gain: number]>;
+            panPoints?: Array<[frame: number, balance: number]>;
+            send?: number;
+            /** Send the balanced stem before fader gain and ducking. */
+            preFader?: boolean;
+            duck?: [key: string, depthDb: number];
+        }>;
     };
     bgm?: BgmSpec | null;
     narration?: NarrationSpec | null;
