@@ -38,10 +38,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolveCompositor } from './compositor.js';
-import { Film, toWire } from './dsl.js';
+import { resolveCompositor } from './film/compositor.js';
+import { Film, toWire } from './film/dsl.js';
 import { native } from './native.js';
-import { listeningPage } from './listening.js';
+import { listeningPage } from './film/listening.js';
 import { nativeBuild, nativeVersion, inspectDelivery, verifyRender } from './index.js';
 
 function fail(message: string, code: number): never {

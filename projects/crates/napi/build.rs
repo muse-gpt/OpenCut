@@ -20,8 +20,8 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     // The revision and the dependency set both change what this binary contains,
     // so a new commit or a bumped upstream pin must refresh the provenance.
-    println!("cargo:rerun-if-changed=../../Cargo.toml");
-    println!("cargo:rerun-if-changed=../../Cargo.lock");
+    println!("cargo:rerun-if-changed=../../../Cargo.toml");
+    println!("cargo:rerun-if-changed=../../../Cargo.lock");
     let revision = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
     let dirty = git(&["status", "--porcelain"]).is_some_and(|status| !status.is_empty());
     let (media_revision, media_source) = media_provenance();
@@ -37,17 +37,22 @@ fn main() {
 /// git sources with a live checkout. Metadata reports that distinction instead
 /// of letting an addon claim a revision it did not build.
 fn media_provenance() -> (String, String) {
-    let output = Command::new("cargo")
-        .args(["metadata", "--format-version", "1"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output();
-    let Ok(output) = output
-    else {
-        return ("unknown".to_string(), "cargo-metadata-unavailable".to_string());
-    };
-    if !output.status.success() {
+    // Cargo runs build scripts in the crate directory. A local patch there
+    // may differ from an outer --manifest-path build. Never rewrite the lock
+    // during provenance inspection. Accept only a matching resolution.
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let output = [Some(manifest), manifest.ancestors().nth(4)].into_iter().flatten().find_map(|dir| {
+        Command::new("cargo")
+            .args(["metadata", "--locked", "--offline", "--format-version", "1", "--manifest-path"])
+            .arg(manifest.join("Cargo.toml"))
+            .current_dir(dir)
+            .output()
+            .ok()
+            .filter(|result| result.status.success())
+    });
+    let Some(output) = output else {
         return ("unknown".to_string(), "cargo-metadata-failed".to_string());
-    }
+    };
     let Ok(metadata) = serde_json::from_slice::<Value>(&output.stdout)
     else {
         return ("unknown".to_string(), "cargo-metadata-invalid".to_string());

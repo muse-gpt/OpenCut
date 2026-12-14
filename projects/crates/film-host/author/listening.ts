@@ -14,7 +14,7 @@ export function listeningPage(files: string[]): string {
     });
     return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenCut · 同步听审</title>
+<title>Film · 同步听审</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#151618;color:#f2ecdf;font:16px/1.5 system-ui,sans-serif}
 main{width:min(900px,92%);margin:7vh auto}header,section,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -25,7 +25,7 @@ button{cursor:pointer}button:hover{border-color:#f4bb71}button[aria-pressed=true
 button:disabled{opacity:.4}canvas{width:100%;height:155px;display:block;margin:25px 0 0;background:#1c1e21}
 input{width:100%;margin:0 0 18px;accent-color:#ffbd68}#time{font:16px monospace;margin-right:auto}
 #takes{margin:26px 0}footer{margin-top:30px}textarea{width:100%;resize:vertical;padding:16px}small{flex:1}
-</style><main><header><b>OPENCUT　/　LISTEN</b><span>同步听审</span></header>
+</style><main><header><b>FILM　/　LISTEN</b><span>同步听审</span></header>
 <h1 id="label">正在读取音轨</h1><p id="info" role="status">准备就绪后，按空格播放，数字键切换版本。</p>
 <canvas width="1600" height="310"></canvas><input aria-label="播放位置" type="range" min="0" max="1" step=".001" value="0">
 <section><button id="play" disabled>播放</button><span id="time"></span><button id="mono" aria-pressed="false">单声道</button><button id="blind" aria-pressed="false">随机盲听</button></section>

@@ -4,79 +4,12 @@
  * The public authoring surface is the DSL; the native binding is re-exported
  * for hosts that want the raw IR path.
  */
-export { Film, anim, bands, callout, card, chart, code, colorToken, counter, footnote, glow, grain, image, instance, layer, path, progress, projectAccents, shape, text, video } from './dsl.js';
-export type {
-    AssetInput,
-    AssetKind,
-    AssetSource,
-    CameraInput,
-    CalloutOptions,
-    CardOptions,
-    ChartOptions,
-    CodeOptions,
-    ComponentInput,
-    CounterOptions,
-    CueInput,
-    CueTiming,
-    DeliveryInput,
-    FilmOptions,
-    FootnoteOptions,
-    GlowOptions,
-    ItemInput,
-    LayerOptions,
-    NodeOptions,
-    PanelInput,
-    PathOptions,
-    ProductionInput,
-    SceneInput,
-    ShapeOptions,
-    ShotInput,
-    TaskInput,
-    TaskRunInput,
-    TaskStatus,
-    TextOptions,
-} from './dsl.js';
-export type {
-    ArchiveReport,
-    AssetCheck,
-    AssetDigest,
-    AssetFingerprint,
-    AudioLevel,
-    BuildInfo,
-    CoverCandidate,
-    CueRevision,
-    DeliveryAudio,
-    DeliveryReport,
-    FrameLookup,
-    GuiOpenOptions,
-    PreviewRangeOptions,
-    PreviewResult,
-    ProductionCounts,
-    ProductionReport,
-    RenderOptions,
-    AudioRenderOptions,
-    RenderResult,
-    RenderTimings,
-    RecoveredFailure,
-    LoudnessStats,
-    LimiterStats,
-    SceneSpan,
-    StoryboardCell,
-    StoryboardOptions,
-    StoryboardPage,
-    SubtitleExport,
-    SubtitleFormat,
-    SubtitleStyle,
-    TaskPlan,
-} from './native.js';
+export * from './film/index.js';
 export { native } from './native.js';
-export type { RenderCheck } from './verify.js';
-export { verifyRender } from './verify.js';
-export type * from './types.js';
-export type { AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
+export type { BuildInfo, GuiOpenOptions } from './native.js';
 
 import { native } from './native.js';
-import type { ArchiveReport, AssetDigest, BuildInfo, DeliveryReport } from './native.js';
+import type { BuildInfo } from './native.js';
 
 /** Native library version reported by the Rust core binding. */
 export function nativeVersion(): string {
@@ -86,52 +19,4 @@ export function nativeVersion(): string {
 /** Source revision and profile this native binary was built from. */
 export function nativeBuild(): BuildInfo {
     return native.build();
-}
-
-/** Digest of one file, computed with the function render reports quote.
- *
- *  A production asset's `digest` can be filled from this call and compared
- *  with a render report without translating between hashes. */
-export function assetDigest(path: string): AssetDigest {
-    return native.assetDigest({ path });
-}
-
-/**
- * Reopens a delivered file and reports what the decoder actually sees.
- *
- * Frames are sampled at evenly spaced times, so this proves the file decodes
- * there and is not a full frame count. `suspects` is advisory: a dark or held
- * scene is reported, not failed. Pass `expectedSeconds` to also compare the
- * measured length with the length the project declares.
- */
-export function inspectDelivery(
-    path: string,
-    probes = 8,
-    expectedSeconds?: number,
-    toleranceSeconds = 0.5,
-    expectedSize?: { width: number; height: number },
-    loudnessGate?: { targetLufs: number; toleranceLu?: number; maxTruePeakDb?: number },
-): DeliveryReport {
-    return native.inspectDelivery({
-        path,
-        probes,
-        expectedSeconds,
-        toleranceSeconds,
-        expectedWidth: expectedSize?.width,
-        expectedHeight: expectedSize?.height,
-        loudnessTargetLufs: loudnessGate?.targetLufs,
-        loudnessToleranceLu: loudnessGate?.toleranceLu,
-        maxTruePeakDb: loudnessGate?.maxTruePeakDb,
-    });
-}
-
-/**
- * Re-reads every asset of a production under `root` and compares it with the
- * recorded digest.
- *
- * `missing` and `mismatched` are separate so an archive is never built over a
- * hole or a silently replaced file.
- */
-export function checkArchive(root: string, production: string | object): ArchiveReport {
-    return native.checkArchive({ root, production: typeof production === 'string' ? production : JSON.stringify(production) });
 }

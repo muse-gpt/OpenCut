@@ -21,6 +21,7 @@ pnpm-lock.yaml
 *.wasm
 
 # OpenCut
+/projects/packages/open-cut/src/film/
 films/assets/
 *.wav
 *.mp4

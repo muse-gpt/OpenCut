@@ -5,7 +5,7 @@
  * compiled artifact.
  */
 import { resolveCompositor } from './compositor.js';
-import { native } from './native.js';
+import { native } from '../native.js';
 import type { AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 import type {
     ArchiveReport,
@@ -318,6 +318,15 @@ function normalizePost(post: PostSpec): PostSpec {
 
 /** A film: scenes plus the audio bed, compiled to the core IR. */
 export class Film {
+    /** Recognize the same contract in independently installed authoring hosts. */
+    static [Symbol.hasInstance](value: unknown): boolean {
+        if (this !== Film) return Function.prototype[Symbol.hasInstance].call(this, value);
+        return typeof value === 'object' && value !== null &&
+            Reflect.get(value, Symbol.for('wae.film/v0')) === true;
+    }
+
+    get [Symbol.for('wae.film/v0')](): true { return true; }
+
     readonly width: number;
     readonly height: number;
     readonly fps: number;

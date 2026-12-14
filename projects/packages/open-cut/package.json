@@ -21,9 +21,9 @@
         "README.md"
     ],
     "scripts": {
-        "build": "tsc -p tsconfig.json",
+        "build": "node ../../crates/film-host/stage.mjs && tsc -p tsconfig.json",
         "test": "node --test test/dsl.test.ts test/audio-audition.test.ts",
-        "typecheck": "tsc -p tsconfig.json --noEmit"
+        "typecheck": "node ../../crates/film-host/stage.mjs && tsc -p tsconfig.json --noEmit"
     },
     "keywords": [
         "open-cut",

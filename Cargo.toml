@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["projects/crates/napi", "projects/crates/acceptance"]
+members = ["projects/crates/napi", "projects/crates/acceptance", "projects/crates/film-host"]
 default-members = ["projects/crates/napi"]
 
 [workspace.package]
