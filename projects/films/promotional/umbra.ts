@@ -231,14 +231,24 @@ function valley() {
 
 export const original = { notes, sfx };
 export const arrangement = valley();
-film.audio(arrangement);
+// Isolate timbre from arrangement. Keep every event, level and visual cue.
+export const performance = {
+    ...arrangement,
+    notes: arrangement.notes.map((n): NoteInput => ({
+        ...n,
+        instrument: n.instrument === 'strings' ? 'bowed-section' : n.instrument === 'bell' ? 'bronze-bell' : n.instrument,
+    })),
+};
+film.audio(performance);
 export default film;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    if (process.argv.includes('--original')) film.audio(original);
+    const baseline = process.argv.includes('--original');
+    if (baseline) film.audio(original);
+    else if (process.argv.includes('--arrangement')) film.audio(arrangement);
     if (process.argv.includes('--stems')) {
         const base = process.argv[2] ?? 'umbra.mp4';
         film.renderAudio(base + '.mix.wav');
-        for (const track of ["score","wings","air","shadow"]) {
+        for (const track of baseline ? ['notes', 'sfx'] : ['score', 'wings', 'air', 'shadow']) {
             film.renderAudio(base + '.' + track + '.wav', { solo: [track] });
         }
         film.renderAudio(base + '.excerpt.wav', { startFrame: 96, endFrame: 288, loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
