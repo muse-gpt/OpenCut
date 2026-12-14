@@ -1,6 +1,7 @@
 /**
  * UMBRA • an imaginary eclipse in three woodcut plates.
- * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry | --mix] [--stems]
+ * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry | --mix | --wind] [--stems]
+ * node projects/films/promotional/umbra.ts dist/breath --compare  (4–12 s, same score)
  * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
  */
 import { pathToFileURL } from 'node:url';
@@ -265,6 +266,15 @@ export const foley = {
         return event;
     }),
 };
+// Keep the strings, bell and their room tails. A single breath crosses totality.
+export const windBridge = {
+    ...foley,
+    sfx: [...foley.sfx, {
+        track: 'air', kind: 'valley-wind', at: 5.55, duration: 3.16,
+        volume: 0.18, brightness: 0.32, pan: 0.08, seed: 29,
+    } as SfxInput],
+};
+const effects = ['shadow', 'wings', 'air'];
 film.audio(foley);
 film.production({ shots: [
     { id: 'crossing', scene: 'passage', panels: [
@@ -291,11 +301,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (process.argv.includes('--arrangement')) film.audio(arrangement);
     else if (process.argv.includes('--dry')) film.audio(performance);
     else if (process.argv.includes('--mix')) film.audio(mix);
-    if (process.argv.includes('--stems')) {
+    else if (process.argv.includes('--wind')) film.audio(windBridge);
+    if (process.argv.includes('--compare')) {
+        const base = process.argv[2] ?? 'breath';
+        const excerpt = { startFrame: 96, endFrame: 288, loudnessTargetLufs: -19, limiterCeilingDb: -1.5 };
+        film.audio(foley).renderAudio(base + '-E.wav', excerpt);
+        film.renderAudio(base + '-no-shadow.wav', { ...excerpt, mute: ['shadow'] });
+        film.renderAudio(base + '-score.wav', { ...excerpt, mute: effects });
+        film.audio(windBridge).renderAudio(base + '-wind.wav', excerpt);
+    } else if (process.argv.includes('--stems')) {
         const base = process.argv[2] ?? 'umbra.mp4';
         film.renderAudio(base + '.mix.wav');
         film.renderAudio(base + '.dry.wav', { dry: true });
-        film.renderAudio(base + '.no-fx.wav', { mute: baseline ? ['sfx'] : ['shadow'] });
+        film.renderAudio(base + '.no-fx.wav', { mute: baseline ? ['sfx'] : effects });
+        if (!baseline) film.renderAudio(base + '.no-shadow.wav', { mute: ['shadow'] });
         for (const track of baseline ? ['notes', 'sfx'] : ['score', 'wings', 'air', 'shadow']) {
             film.renderAudio(base + '.' + track + '.wav', { solo: [track], dry: true });
         }
