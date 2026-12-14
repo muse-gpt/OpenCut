@@ -1,0 +1,198 @@
+/**
+ * UMBRA • an imaginary eclipse in three woodcut plates.
+ * node projects/films/promotional/umbra.ts [output.mp4]
+ * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
+ */
+import { pathToFileURL } from 'node:url';
+import { Film, glow, grain, path, shape } from '@wae/open-cut';
+import type { ItemInput, NoteInput, SfxInput } from '@wae/open-cut';
+
+type Point = [number, number];
+const film = new Film({ width: 1600, height: 900, fps: 24, post: { vignette: 0.15 } });
+const { sin, cos, PI } = Math;
+const ink = '#151321', paper = '#ffefbc', red = '#ed4221';
+const seq = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
+const noise = (i: number) => { const n = sin(i * 238.17 + 8.4) * 3125.993; return n - Math.floor(n); };
+const xy = ([x, y]: Point): Point => [x / 1600, y / 900];
+const still = { dur: 30, fadeIn: 0, fadeOut: 0 };
+function block(fill: string, points: Point[]) {
+    return path({ ...still, points: points.map(xy), closed: true, color: fill, fill, stroke: 0 });
+}
+function ellipse(x: number, y: number, r: number, color: string, ry = r) {
+    return shape({ ...still, shape: 'circle', color, x: x / 1600, y: y / 900, w: r / 800, h: ry / 450 });
+}
+function light(x: number, y: number, r: number, intensity: number, color = '#ffb348') {
+    return glow({ ...still, x: x / 1600, y: y / 900, radius: r / 1600, color, intensity });
+}
+function pine(x: number, y: number, h: number, color: string) {
+    const side = (s: number) => seq(13, i => {
+        const t = (i + 1) / 14, width = h * s * t ** 0.75 * (0.104 + noise(x + i * s) * 0.11);
+        const level = y - h * (1 - 0.93 * t);
+        return [[x + width * 0.24, level - h * 0.078], [x + width * 0.74, level - h * 0.016],
+            [x + width, level], [x + width * 0.66, level - h * 0.002], [x + width * 0.8, level + h * 0.015]] as Point[];
+    }).flat();
+    return block(color, [...side(1), [x + h * 0.025, y], [x - h * 0.025, y], ...side(-1).reverse()]);
+}
+
+// Cut the silhouette into crags, then print the lit and shaded faces separately.
+function range(base: number, height: number, seed: number, shadow: string, lit: string) {
+    const peaks = seq<Point>(13, i => [i * 154 - 126, base - height * (0.16 + noise(seed + i) * 0.55 + 0.28 * cos(i * 0.95 + seed))]);
+    const ridge: Point[] = [];
+    const faces: ItemInput[] = [];
+    for (let i = 0; i < peaks.length - 1; i++) {
+        const [x, y] = peaks[i]!, [u, v] = peaks[i + 1]!;
+        const edge = seq<Point>(22, j => {
+            const t = j / 22;
+            return [x + (u - x) * t, y + (v - y) * t + sin(t * PI) * height * (0.08 * sin(14 * t + seed) + 0.04 * noise(i * 72 + j))];
+        });
+        ridge.push(...edge);
+        if ((x < 820) === (v > y)) {
+            faces.push(block(lit, [...edge, [u, v], [x + 42, y + height * 0.67], [x + 60, y + height * 0.31], [x + 26, y + height * 0.39]]));
+        }
+    }
+    return [block(shadow, [...ridge, [1800, 980], [-180, 980]]), ...faces];
+}
+
+// A curved leading edge, separated primary feathers and two trailing legs.
+function crane(x: number, y: number, w: number, phase: number, color: string) {
+    const pose = (p: Point[]) => block(color, p.map(([a, b]) => [x + a * w, y + b * w]));
+    const rise = sin(phase) * 0.64;
+    const pinions = seq<Point>(14, i => [-0.39 + i * 0.024, -rise * (0.57 + i * 0.043 - (i % 2 ? 0.16 : 0))]);
+    return [
+        pose([[-0.4, 0.012], [-0.14, -0.041], [0.08, -0.055], [0.29, -0.099], [0.37, -0.098], [0.54, -0.057],
+            [0.32, -0.063], [0.13, -0.009], [0.02, 0.048], [-0.18, 0.034], [-0.55, 0.104], [-0.24, 0.021]]),
+        pose([[0.12, -0.01], [0.075, -rise * 0.62 - 0.08], [-0.06, -rise * 1.09], ...pinions.reverse(), [-0.14, 0.012]]),
+        pose([[-0.11, 0], [0.11, rise * 0.35 + 0.05], [0.14, rise * 0.67], [0.09, rise * 0.91], [0.03, rise * 0.76],
+            [0.02, rise * 0.87], [-0.06, rise * 0.63], [-0.09, rise * 0.69], [-0.125, rise * 0.48], [-0.18, 0.02]]),
+    ];
+}
+function flight(dur: number, count: number, near: boolean) {
+    return film.cels({ dur, hold: near ? 1 : 2 }, ({ seconds: t, progress: p }) =>
+        seq(count, i => {
+            const x = -160 + p * 2140 - i * 93;
+            const y = (near ? 507 : 384) - 246 * p + 53 * sin(4 * p + 1) + (i % 2 ? 1 : -1) * i * 23;
+            return crane(x, y, near ? 325 - p * 140 : 60 - 3 * i, 4.2 * t + i * 1.5, ink);
+        }).flat());
+}
+function mist(n: number, color: string) {
+    return seq(n, i => {
+        const x = noise(i + 0.3) * 1800 - 100, y = 142 + noise(i * 5) * 348, length = 100 + 470 * noise(i + 20);
+        const h = 2 + 9 * noise(i * 8);
+        return block(color, [[x - length, y], [x - 60, y - h], [x, y - h * 0.7], [x + length * 0.47, y], [x - 16, y + 1]]);
+    });
+}
+const paperGrain = grain({ ...still, strength: 0.1, density: 56000 });
+film.scene({
+    id: 'passage', duration: 4, background: { kind: 'v-gradient', colors: ['#ab2835', '#ff7843', '#ffc875', '#fee1a0'] },
+    camera: { zoomFrom: 1.28, zoomTo: 1.02, focusFrom: [0.39, 0.51], focusTo: [0.50, 0.5], ease: 'in-out-sine' },
+    items: [
+        light(914, 391, 600, 0.36), ellipse(914, 391, 307, paper), ...mist(13, '#ffb361'),
+        ...range(760, 326, 12, '#d65337', '#ff9350'), ...range(880, 403, 23, '#82233a', '#bd3840'),
+        ...flight(4, 1, true), ...range(1020, 351, 3, ink, '#3a1c33'),
+        ...seq(58, i => pine(i * 29, 948, (96 + noise(i) * 176) * (1 + 0.86 * cos(i / 11)), ink)), paperGrain,
+    ],
+});
+
+// Match cut into the rim. The flare is located on the last exposed edge.
+function corona(x: number, y: number, r: number) {
+    return seq(124, i => {
+        const a = i * 2 * PI / 124, length = r * (0.06 + noise(i) ** 3 * 0.43) * (1 + 0.43 * cos(5 * a));
+        const polar = (l: number, b: number): Point => [x + l * cos(b), y + l * sin(b)];
+        return block(i % 4 ? '#f38c46' : paper, [
+            polar(r - 3, a - 0.018), polar(r + length * 0.43, a + 0.003),
+            polar(r + length, a + 0.033), polar(r, a + 0.013),
+        ]);
+    });
+}
+const night = '#100e1c';
+film.scene({
+    id: 'contact', duration: 4, background: { kind: 'radial', center: '#79322d', edge: night },
+    camera: { zoomFrom: 2.5, zoomTo: 1, focusFrom: [0.67, 0.46], focusTo: [0.5, 0.5], ease: 'out-cubic' },
+    items: [
+        light(800, 450, 690, 0.66), ...corona(800, 450, 318), ellipse(800, 450, 320, paper),
+        ...film.cels({ dur: 4 }, ({ progress: p }) => {
+            const d = 639 * (1 - Math.min(1, p / 0.79)) ** 1.48;
+            return [ellipse(800 - d, 450 - 0.24 * d, 315, night)];
+        }),
+        { ...light(1106, 518, 277, 1.65, '#fff6ce'), at: 2.56, dur: 0.84, fadeIn: 0.39, fadeOut: 0.45 },
+        { ...block(paper, [[420, 518], [1099, 515], [1106, 426], [1112, 515], [1630, 518], [1111, 522], [1106, 590], [1100, 522]]),
+            at: 2.77, dur: 0.4, fadeIn: 0.18, fadeOut: 0.22 }, paperGrain,
+    ],
+});
+
+const shore = 637;
+const sunset = { at: 2.1, dur: 7.5, fadeIn: 2.3, fadeOut: 0 };
+const day = (item: ItemInput) => ({ ...item, ...sunset });
+const cliff: Point[] = [[-30, 557], [172, 660], [252, 691], [377, 677], [465, 670], [536, 683], [550, 694],
+    [493, 712], [486, 741], [399, 787], [378, 854], [290, 930], [-30, 930]];
+const traveler = [
+    block(ink, [[410, 678], [420, 627], [428, 612], [441, 616], [449, 646], [443, 664], [448, 677], [438, 677], [434, 651], [424, 678]]),
+    ellipse(434, 606, 10, ink), block(ink, [[409, 608], [433, 592], [457, 607]]),
+    block(red, [[423, 615], [440, 615], [435, 645], [399, 664], [416, 637]]),
+    ...film.cels({ dur: 8, hold: 2 }, ({ seconds: t }) => {
+        const scarf = seq<Point>(25, i => [438 - 4.5 * i, 617 + i * (0.52 * sin(i * 0.37 - t * 6) - 0.61)]);
+        return [block(red, [...scarf, ...scarf.map<Point>(([x, y], i) => [x, y + 6 - 0.19 * i]).reverse()])];
+    }),
+];
+const ridges = (warm: boolean) => [
+    ...range(719, 271, 14, warm ? '#cf6348' : '#51425f', warm ? '#ffb861' : '#856075'),
+    ...range(799, 323, 7, warm ? '#883044' : '#30273f', warm ? '#eb7547' : '#50465e'),
+    block(warm ? '#e58250' : '#352e4a', [[0, shore], [1600, shore], [1600, 900], [0, 900]]),
+];
+film.scene({
+    id: 'return', duration: 8, background: { kind: 'v-gradient', colors: ['#ae2536', '#fa653b', '#ffbc62', '#ffd97c'] },
+    camera: { zoomFrom: 1.42, zoomTo: 1, focusFrom: [0.561, 0.456], focusTo: [0.5, 0.5], ease: 'in-out-sine' },
+    items: [
+        shape({ ...still, shape: 'rect', x: 0.5, y: 0.5, w: 1.1, h: 1.1, color: '#18152b', dur: 4.6, fadeOut: 2.8 }),
+        ...seq(98, i => ({ ...ellipse(noise(i) * 1600, noise(i + 121) * 400, 0.6 + noise(i * 5) * 1.1, '#f2c595'), dur: 3.1, fadeOut: 1.4 })),
+        light(976, 356, 520, 0.64), ...corona(976, 356, 188), ellipse(976, 356, 190, paper),
+        ...film.cels({ dur: 5.5 }, ({ seconds: t }) => {
+            // Only the overlap is silhouetted. No opaque second disc crosses the sky.
+            const d = Math.max(0, t - 1.8) ** 1.65 * 55;
+            if (d >= 376) return [];
+            if (d <= 4) return [ellipse(976 + d, 356, 186, night)];
+            const angle = Math.acos((d * d + 190 ** 2 - 186 ** 2) / (380 * d));
+            const inner = Math.acos((d * d + 186 ** 2 - 190 ** 2) / (372 * d));
+            const arc = (x: number, radius: number, start: number, span: number) => seq<Point>(90, i => {
+                const a = start + span * i / 89;
+                return [x + radius * cos(a), 356 + radius * sin(a)];
+            });
+            return [block(night, [...arc(976, 190, -angle, 2 * angle), ...arc(976 + d, 186, PI - inner, 2 * inner)])];
+        }),
+        ...mist(9, '#ff9955').map(day), ...ridges(false), ...ridges(true).map(day),
+        ...seq(95, i => {
+            const y = shore + 3 + noise(i + 4) * 260, w = 8 + noise(i + 42) * 91;
+            const x = 976 + (noise(i) - 0.5) * (95 + 1.4 * (y - shore));
+            return { ...ellipse(x, y, w, i % 3 ? '#ffcb74' : paper, 1 + noise(i) * 2.7), at: 1.95 + noise(i) * 2, fadeIn: 0.9,
+                anim: { opacity: seq(12, k => ({ at: k * 0.72, value: 0.23 + noise(i * 11 + k) * 0.77 })) } };
+        }),
+        ...flight(8, 6, false), block(ink, cliff),
+        block(ink, [[1120, 910], [1304, 816], [1448, 770], [1610, 637], [1610, 910]]),
+        ...seq(28, i => pine(1310 + i * 12, 850 - i * 6, (40 + noise(i) * 143) * (0.2 + i / 17), ink)),
+        ...seq(15, i => pine(i * 19, 695 + i, (195 + noise(i) * 362) * (1 - i / 16), ink)),
+        ...traveler, paperGrain,
+    ],
+});
+
+const notes: NoteInput[] = [];
+for (const [at, root] of [[0, 38], [2, 34], [4, 31], [6, 33], [8, 38], [10, 34], [12, 41], [14, 38]] as const) {
+    for (const n of [root, root + 7, root + 14]) {
+        notes.push({ at, instrument: 'strings', note: n, velocity: at < 8 ? 0.16 : 0.24, duration: 1.96, tone: 0.32 });
+    }
+}
+[74, 69, 65, 62, 57, 62, 65, 69, 72, 77, 74].forEach((note, i) =>
+    notes.push({ at: [0.4, 1.5, 2.2, 3.25, 7, 8, 9.8, 10.25, 11, 12, 13.55][i]!, instrument: 'bell', note, duration: 1.75, velocity: 0.22 }));
+const sfx: SfxInput[] = [
+    { at: 0, kind: 'ambience', duration: 4, volume: 0.14 },
+    { at: 1.4, kind: 'whoosh', duration: 1.25, pan: -0.35, volume: 0.13 },
+    { at: 3.78, kind: 'sub', volume: 0.43, duration: 2.8 },
+    { at: 4, kind: 'riser', duration: 2.95, volume: 0.24 },
+    { at: 6.96, kind: 'impact', volume: 0.42, duration: 1.4 },
+    { at: 9.81, kind: 'sparkle', duration: 2.8, volume: 0.17 },
+];
+film.audio({ bgm: null, notes, sfx });
+export default film;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const result = film.render(process.argv[2] ?? 'umbra.mp4', { audioCodec: 'aac', loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
+    console.log(result.out, result.frames, result.seconds);
+}
