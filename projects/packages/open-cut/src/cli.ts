@@ -6,6 +6,7 @@
  *   open-cut render <film.mjs|film.ts> [--out file.mp4] [--from s] [--to s] [--scene id] [--cancel-file path] [--audio-codec aac|flac] [--limiter-db n] [--compositor auto|gpu|cpu] [--burn] [--json]
  *   open-cut verify <film.mjs|film.ts> --out file.mp4 [--from s] [--to s] [--compositor auto|gpu|cpu] [--json]
  *   open-cut validate <film.mjs|film.ts> [--json]
+ *   open-cut listen <review.html> <take-a.wav> <take-b.wav> [more.wav ...]
  *   open-cut plan <film.mjs|film.ts> [--json]
  *   open-cut subtitles <film.mjs|film.ts> --out file.srt [--format srt|vtt] [--max-cps n] [--json]
  *   open-cut revise <film.mjs|film.ts> --cue id --text "..." [--json]
@@ -40,6 +41,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveCompositor } from './compositor.js';
 import { Film, toWire } from './dsl.js';
 import { native } from './native.js';
+import { listeningPage } from './listening.js';
 import { nativeBuild, nativeVersion, inspectDelivery, verifyRender } from './index.js';
 
 function fail(message: string, code: number): never {
@@ -228,6 +230,22 @@ const command = args[0];
 if (command === 'version' || command === undefined) {
     console.log(command === undefined ? 'usage: open-cut render <film> [--out file.mp4] | open-cut verify <film> --out file.mp4 | open-cut validate <film> | open-cut plan <film> | open-cut storyboard <film> --out dir | open-cut preview <film> --frame N --out file.png | open-cut build | open-cut version' : nativeVersion());
     process.exit(command === undefined ? 2 : 0);
+}
+
+if (command === 'listen') {
+    const out = args[1];
+    if (!out?.toLowerCase().endsWith('.html') || args.length < 4) {
+        fail('usage: open-cut listen <review.html> <take-a.wav> <take-b.wav> [more.wav ...]', 2);
+    }
+    try {
+        const page = listeningPage(args.slice(2));
+        mkdirSync(path.dirname(out), { recursive: true });
+        writeFileSync(out, page);
+        console.log(path.resolve(out));
+    } catch (error) {
+        fail(error instanceof Error ? error.message : String(error), 1);
+    }
+    process.exit(0);
 }
 
 if (command === 'gui') {
