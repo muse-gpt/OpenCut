@@ -190,9 +190,60 @@ const sfx: SfxInput[] = [
     { at: 6.96, kind: 'impact', volume: 0.42, duration: 1.4 },
     { at: 9.81, kind: 'sparkle', duration: 2.8, volume: 0.17 },
 ];
-film.audio({ bgm: null, notes, sfx });
+// The wing moves left to right. At totality even the pedal dies away.
+function valley() {
+    const notes: NoteInput[] = [];
+    function part(track: string, instrument: NoteInput['instrument'], pan: number, tone: number,
+        phrase: [at: number, key: number, length: number, velocity: number][]) {
+        for (const [at, note, duration, velocity] of phrase) {
+            notes.push({ track, group: 'score', instrument, at, note, duration, velocity, tone, pan });
+        }
+    }
+    part('cello', 'strings', -0.31, 0.18, [
+        [0.62, 38, 3.76, 0.19], [4.2, 36, 1.65, 0.21], [5.67, 35, 1.15, 0.24],
+        [8.45, 31, 2.7, 0.13], [11, 34, 1.95, 0.18], [12.7, 38, 2.78, 0.17],
+    ]);
+    part('viola', 'strings', 0.52, 0.27, [
+        [2.9, 57, 3.95, 0.13], [9.63, 53, 2.17, 0.11], [11.6, 52, 1.43, 0.14], [12.9, 50, 2.28, 0.15],
+    ]);
+    part('bow', 'strings', -0.62, 0.39, [
+        [4, 62, 1.31, 0.1], [5.15, 60, 0.95, 0.14], [5.98, 58, 0.83, 0.18],
+        [10.43, 62, 1.3, 0.11], [11.65, 65, 1.67, 0.15], [13.2, 69, 1.86, 0.1],
+    ]);
+    part('bronze', 'bell', 0.18, 0.23, [
+        [0.25, 62, 2.55, 0.29], [1.12, 69, 1.91, 0.18], [2.54, 65, 2.83, 0.23],
+        [8.12, 50, 3.05, 0.2], [10.25, 74, 2.74, 0.22], [11.16, 81, 1.93, 0.12], [12.58, 77, 3.22, 0.2],
+    ]);
+    part('answer', 'keys', -0.45, 0.24, [[13.44, 64, 1.72, 0.21], [14.16, 62, 1.8, 0.24]]);
+    const sfx: SfxInput[] = [
+        { track: 'air', kind: 'ambience', at: 0, duration: 5.68, volume: 0.16, brightness: 0.28, pan: -0.72, seed: 12 },
+        { track: 'air', kind: 'ambience', at: 0.4, duration: 5.87, volume: 0.13, brightness: 0.42, pan: 0.7, seed: 13 },
+        { track: 'wings', kind: 'whoosh', at: 1.12, duration: 0.66, pitch: 0.49, brightness: 0.2, volume: 0.21, pan: -0.58 },
+        { track: 'wings', kind: 'whoosh', at: 1.54, duration: 0.42, pitch: 0.74, brightness: 0.42, volume: 0.11, pan: 0.28 },
+        { track: 'wings', kind: 'whoosh', at: 2.08, duration: 0.53, pitch: 0.58, brightness: 0.27, volume: 0.095, pan: 0.65 },
+        { track: 'shadow', kind: 'sub', at: 5.25, duration: 1.56, pitch: 0.89, volume: 0.18 },
+        { track: 'air', kind: 'ambience', at: 7.82, duration: 8.1, volume: 0.15, brightness: 0.24, pan: 0.78, seed: 3 },
+        { track: 'air', kind: 'ambience', at: 9.6, duration: 6.32, volume: 0.2, brightness: 0.47, pan: -0.68, seed: 17 },
+        { track: 'wings', kind: 'whoosh', at: 11.4, duration: 1.27, volume: 0.045, pitch: 1.28, pan: -0.64 },
+    ];
+    return { notes, sfx };
+}
+
+export const original = { notes, sfx };
+export const arrangement = valley();
+film.audio(arrangement);
 export default film;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const result = film.render(process.argv[2] ?? 'umbra.mp4', { audioCodec: 'aac', loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
-    console.log(result.out, result.frames, result.seconds);
+    if (process.argv.includes('--original')) film.audio(original);
+    if (process.argv.includes('--stems')) {
+        const base = process.argv[2] ?? 'umbra.mp4';
+        film.renderAudio(base + '.mix.wav');
+        for (const track of ["score","wings","air","shadow"]) {
+            film.renderAudio(base + '.' + track + '.wav', { solo: [track] });
+        }
+        film.renderAudio(base + '.excerpt.wav', { startFrame: 96, endFrame: 288, loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
+    } else {
+        const result = film.render(process.argv[2] ?? 'umbra.mp4', { audioCodec: 'aac', loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
+        console.log(result.out, result.frames, result.seconds);
+    }
 }
