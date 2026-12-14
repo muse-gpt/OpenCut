@@ -3,6 +3,7 @@
  * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry | --mix | --wind] [--stems]
  * node projects/films/promotional/umbra.ts dist/breath --compare  (4–12 s, same score)
  * node projects/films/promotional/umbra.ts dist/bow --bows  (compare one bow with three attacks)
+ * node projects/films/promotional/umbra.ts dist/flight --flight  (fixed, moving, receding)
  * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
  */
 import { pathToFileURL } from 'node:url';
@@ -68,10 +69,11 @@ function crane(x: number, y: number, w: number, phase: number, color: string) {
             [0.02, rise * 0.87], [-0.06, rise * 0.63], [-0.09, rise * 0.69], [-0.125, rise * 0.48], [-0.18, 0.02]]),
     ];
 }
+const flightX = (progress: number) => -160 + progress * 2140;
 function flight(dur: number, count: number, near: boolean) {
     return film.cels({ dur, hold: near ? 1 : 2 }, ({ seconds: t, progress: p }) =>
         seq(count, i => {
-            const x = -160 + p * 2140 - i * 93;
+            const x = flightX(p) - i * 93;
             const y = (near ? 507 : 384) - 246 * p + 53 * sin(4 * p + 1) + (i % 2 ? 1 : -1) * i * 23;
             const bird = crane(x, y, near ? 325 - p * 140 : 60 - 3 * i, 4.2 * t + i * 1.5, ink);
             if (i === 0) bird[0] = { ...bird[0]!, id: near ? 'crane' : 'flock' };
@@ -276,6 +278,22 @@ export const windBridge = {
     } as SfxInput],
 };
 const effects = ['shadow', 'wings', 'air'];
+// All three strokes follow the same bird. Use the same 96-cel clock for
+// overlapping sounds, with closest approach near the centre of the plate.
+export function flightTake(recede: boolean) {
+    const sfx = foley.sfx.map((event): SfxInput => {
+        if (event.kind !== 'wing') return event;
+        const first = Math.round(event.at * 24);
+        const path = seq(9, i => {
+            const at = event.duration! * (i / 8);
+            const x = flightX((first + at * 24) / 95);
+            const pan = Math.min(1, Math.max(-1, (x - 800) / 800));
+            return { at, pan, distance: recede ? Math.hypot(1, pan * 14) : 1 };
+        });
+        return { ...event, path };
+    });
+    return { ...foley, sfx };
+}
 // Only the upper line changes. D–C–B♭ contracts before totality, D–F–A opens
 // out after it. Retain the printed attacks as the pitch arrival times.
 export function bowTake(slide: number) {
@@ -324,7 +342,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (process.argv.includes('--mix')) film.audio(mix);
     else if (process.argv.includes('--wind')) film.audio(windBridge);
     else if (process.argv.includes('--legato')) film.audio(bowTake(0.055));
-    if (process.argv.includes('--bows')) {
+    else if (process.argv.includes('--flyby')) film.audio(flightTake(true));
+    if (process.argv.includes('--flight')) {
+        const base = process.argv[2] ?? 'flight';
+        for (const [name, take] of Object.entries({ fixed: foley, moving: flightTake(false), receding: flightTake(true) })) {
+            const range = { startFrame: 0, endFrame: 96 };
+            film.audio(take).renderAudio(base + '-' + name + '.wav', { ...range, loudnessTargetLufs: -18, limiterCeilingDb: -1.5 });
+            film.renderAudio(base + '-' + name + '-solo.wav', { ...range, solo: ['wings'], dry: true });
+        }
+    } else if (process.argv.includes('--bows')) {
         const base = process.argv[2] ?? 'bow';
         for (const [name, take] of Object.entries({ attacks: foley, connected: bowTake(0.055), portamento: bowTake(0.24) })) {
             film.audio(take).renderAudio(base + '-' + name + '.wav', { loudnessTargetLufs: -18, limiterCeilingDb: -1.5 });
