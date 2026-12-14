@@ -71,7 +71,9 @@ function flight(dur: number, count: number, near: boolean) {
         seq(count, i => {
             const x = -160 + p * 2140 - i * 93;
             const y = (near ? 507 : 384) - 246 * p + 53 * sin(4 * p + 1) + (i % 2 ? 1 : -1) * i * 23;
-            return crane(x, y, near ? 325 - p * 140 : 60 - 3 * i, 4.2 * t + i * 1.5, ink);
+            const bird = crane(x, y, near ? 325 - p * 140 : 60 - 3 * i, 4.2 * t + i * 1.5, ink);
+            if (i === 0) bird[0] = { ...bird[0]!, id: near ? 'crane' : 'flock' };
+            return bird;
         }).flat());
 }
 function mist(n: number, color: string) {
@@ -109,12 +111,12 @@ film.scene({
     id: 'contact', duration: 4, background: { kind: 'radial', center: '#79322d', edge: night },
     camera: { zoomFrom: 2.5, zoomTo: 1, focusFrom: [0.67, 0.46], focusTo: [0.5, 0.5], ease: 'out-cubic' },
     items: [
-        light(800, 450, 690, 0.66), ...corona(800, 450, 318), ellipse(800, 450, 320, paper),
+        light(800, 450, 690, 0.66), ...corona(800, 450, 318), { ...ellipse(800, 450, 320, paper), id: 'disk' },
         ...film.cels({ dur: 4 }, ({ progress: p }) => {
             const d = 639 * (1 - Math.min(1, p / 0.79)) ** 1.48;
             return [ellipse(800 - d, 450 - 0.24 * d, 315, night)];
         }),
-        { ...light(1106, 518, 277, 1.65, '#fff6ce'), at: 2.56, dur: 0.84, fadeIn: 0.39, fadeOut: 0.45 },
+        { ...light(1106, 518, 277, 1.65, '#fff6ce'), id: 'flare', at: 2.56, dur: 0.84, fadeIn: 0.39, fadeOut: 0.45 },
         { ...block(paper, [[420, 518], [1099, 515], [1106, 426], [1112, 515], [1630, 518], [1111, 522], [1106, 590], [1100, 522]]),
             at: 2.77, dur: 0.4, fadeIn: 0.18, fadeOut: 0.22 }, paperGrain,
     ],
@@ -145,7 +147,7 @@ film.scene({
     items: [
         shape({ ...still, shape: 'rect', x: 0.5, y: 0.5, w: 1.1, h: 1.1, color: '#18152b', dur: 4.6, fadeOut: 2.8 }),
         ...seq(98, i => ({ ...ellipse(noise(i) * 1600, noise(i + 121) * 400, 0.6 + noise(i * 5) * 1.1, '#f2c595'), dur: 3.1, fadeOut: 1.4 })),
-        light(976, 356, 520, 0.64), ...corona(976, 356, 188), ellipse(976, 356, 190, paper),
+        light(976, 356, 520, 0.64), ...corona(976, 356, 188), { ...ellipse(976, 356, 190, paper), id: 'returning-sun' },
         ...film.cels({ dur: 5.5 }, ({ seconds: t }) => {
             // Only the overlap is silhouetted. No opaque second disc crosses the sky.
             const d = Math.max(0, t - 1.8) ** 1.65 * 55;
@@ -264,6 +266,24 @@ export const foley = {
     }),
 };
 film.audio(foley);
+film.production({ shots: [
+    { id: 'crossing', scene: 'passage', panels: [
+        { id: 'near-wing', range: [0, 96], witness: ['crane@40'], purpose: '辨认掠过镜头的鹤。', composition: '剪影横穿暖色山谷。',
+            sound: '独听 wings，再静音同一轨。三次掠翼是否像一只鹤从左至右飞过？' },
+    ] },
+    { id: 'eclipse', scene: 'contact', panels: [
+        { id: 'closing', range: [0, 60], witness: ['disk'], purpose: '看清亮面被逐渐遮住。', composition: '镜头从日缘拉回整个圆盘。',
+            sound: '独听 score，检查三个弓弦声部是否逐渐收紧。' },
+        { id: 'last-light', range: [60, 96], witness: ['flare'], purpose: '最后一道光熄灭。', composition: '亮点从右侧日缘消失。',
+            sound: '比较干声与混音。尾响有没有盖住 7 秒附近的停顿？' },
+    ] },
+    { id: 'reopening', scene: 'return', panels: [
+        { id: 'first-breath', range: [0, 72], witness: ['returning-sun'], purpose: '视线从日轮退回山谷。', composition: '星光隐入晨色。',
+            sound: '风已先于铜钟回来。关掉 air，比较空间是否变窄。' },
+        { id: 'far-flock', range: [72, 192], witness: ['flock@108'], purpose: '借旅人与远鸟交代山谷的尺度。', composition: '近崖轮廓对照远山和水面。',
+            sound: '独听 wings，与开头近翼对照。远处的鸟群应当退到乐句后方。' },
+    ] },
+] });
 export default film;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const baseline = process.argv.includes('--original');
