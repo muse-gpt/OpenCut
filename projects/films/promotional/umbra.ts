@@ -2,6 +2,7 @@
  * UMBRA • an imaginary eclipse in three woodcut plates.
  * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry | --mix | --wind] [--stems]
  * node projects/films/promotional/umbra.ts dist/breath --compare  (4–12 s, same score)
+ * node projects/films/promotional/umbra.ts dist/bow --bows  (compare one bow with three attacks)
  * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
  */
 import { pathToFileURL } from 'node:url';
@@ -275,6 +276,26 @@ export const windBridge = {
     } as SfxInput],
 };
 const effects = ['shadow', 'wings', 'air'];
+// Only the upper line changes. D–C–B♭ contracts before totality, D–F–A opens
+// out after it. Retain the printed attacks as the pitch arrival times.
+export function bowTake(slide: number) {
+    const line = foley.notes.filter(n => n.track === 'bow');
+    const strokes = [line.slice(0, 3), line.slice(3)].map((phrase): NoteInput => {
+        const first = phrase[0]!, last = phrase[phrase.length - 1]!;
+        const onset = Math.round(first.at * 24) / 24;
+        const peak = Math.max(...phrase.map(n => n.velocity!));
+        const targets = phrase.map(n => ({
+            at: Math.round(n.at * 24) / 24 - onset, note: n.note!, pressure: n.velocity! / peak,
+        }));
+        return {
+            ...first, duration: targets.at(-1)!.at + last.duration!, velocity: peak,
+            expression: targets.flatMap((point, i) => i === 0 ? [point] : [
+                { ...targets[i - 1]!, at: point.at - slide }, point,
+            ]),
+        };
+    });
+    return { ...foley, notes: [...foley.notes.filter(n => n.track !== 'bow'), ...strokes] };
+}
 film.audio(foley);
 film.production({ shots: [
     { id: 'crossing', scene: 'passage', panels: [
@@ -302,7 +323,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (process.argv.includes('--dry')) film.audio(performance);
     else if (process.argv.includes('--mix')) film.audio(mix);
     else if (process.argv.includes('--wind')) film.audio(windBridge);
-    if (process.argv.includes('--compare')) {
+    else if (process.argv.includes('--legato')) film.audio(bowTake(0.055));
+    if (process.argv.includes('--bows')) {
+        const base = process.argv[2] ?? 'bow';
+        for (const [name, take] of Object.entries({ attacks: foley, connected: bowTake(0.055), portamento: bowTake(0.24) })) {
+            film.audio(take).renderAudio(base + '-' + name + '.wav', { loudnessTargetLufs: -18, limiterCeilingDb: -1.5 });
+            film.renderAudio(base + '-' + name + '-solo.wav', { solo: ['bow'], dry: true });
+        }
+    } else if (process.argv.includes('--compare')) {
         const base = process.argv[2] ?? 'breath';
         const excerpt = { startFrame: 96, endFrame: 288, loudnessTargetLufs: -19, limiterCeilingDb: -1.5 };
         film.audio(foley).renderAudio(base + '-E.wav', excerpt);
