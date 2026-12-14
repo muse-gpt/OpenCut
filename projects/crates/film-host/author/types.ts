@@ -469,6 +469,10 @@ export type InstrumentName =
 
 /** One instrument hit placed at `at` frames (`note` is a MIDI number). */
 export interface NoteSpec extends AudioRoute {
+    /** A single bowed-section or glide-bass stroke. Times are seconds from
+     *  onset. Pitch (MIDI) and pressure (0–1, default 1) interpolate linearly,
+     *  then hold. A target at zero overrides the initial pitch and pressure. */
+    expression?: Array<{ at: number; note: number; pressure?: number }>;
     /** Performed start in seconds. Omit for the original frame clock. */
     onset?: number;
     at: number;

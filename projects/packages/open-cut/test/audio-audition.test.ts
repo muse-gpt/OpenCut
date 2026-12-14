@@ -75,6 +75,34 @@ test('a performed onset moves actual PCM by samples, including a cropped pickup'
     }
 });
 
+test('a bow crossing a cut keeps its phrase and volume contour when seeking', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-bow-'));
+    const out = join(dir, 'stroke.wav');
+    const film = new Film({ width: 320, height: 180, fps: 24 });
+    film.scene({ duration: 1, items: [] }).scene({ duration: 1, items: [] });
+    const note = { instrument: 'bowed-section', at: 0.5, onset: 0.51, note: 62, duration: 1.4 } as const;
+    const expression = [
+        { at: 0, note: 62, pressure: 0 }, { at: 0.25, note: 62, pressure: 0 },
+        { at: 0.4, note: 62 }, { at: 0.55, note: 60 }, { at: 1, note: 60 },
+    ];
+    try {
+        film.audio({ notes: [{ ...note, expression }] });
+        film.renderAudio(out);
+        const full = readFileSync(out).subarray(44);
+        const range = (a: number, b: number) => full.subarray(Math.round(a * 44100) * 8, Math.round(b * 44100) * 8);
+        const audible = (bytes: Buffer) => new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4).some(x => Math.abs(x) > 0.001);
+        assert.equal(audible(range(0.51, 0.76)), false);
+        assert.ok(audible(range(0.99, 1.01)));
+        film.renderAudio(out, { startFrame: 24, endFrame: 36 });
+        assert.deepEqual(readFileSync(out).subarray(44), range(1, 1.5));
+        film.audio({ notes: [{ ...note, expression: [...expression].reverse() }] });
+        assert.throws(() => film.renderAudio(out), /expression/);
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
+
 test('room tails survive seeks and a dry detector ducks only the named target', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-console-'));
     const out = join(dir, 'mix.wav');
