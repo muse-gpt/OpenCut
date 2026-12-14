@@ -10,6 +10,20 @@ import { Film, counter, image, layer, shape, text, video } from '../dist/index.j
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
+test('held drawings share rounded boundaries and cut without a fade or a trailing frame', () => {
+    const film = new Film({ fps: 24 });
+    const items = film.cels({ at: 0.11, dur: 0.21, hold: 2 }, ({ progress }) => [
+        text({ id: 'wing', content: String(progress) }),
+    ]);
+    film.scene({ duration: 1, items });
+    const poses = film.toProject().scenes[0].items;
+    assert.deepEqual(poses.map(p => [p.id, p.at, p.dur, p.fadeIn, p.fadeOut, p.content]), [
+        ['wing@3', 3, 2, 0, 0, '0'], ['wing@5', 5, 2, 0, 0, '0.5'], ['wing@7', 7, 1, 0, 0, '1'],
+    ]);
+    assert.throws(() => film.cels({ dur: 1, hold: 0 }, () => []), RangeError);
+    assert.throws(() => film.cels({ dur: 0.001 }, () => []), RangeError);
+});
+
 test('local keys are offset by the node start, so a pan needs no manual compensation', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
     film.scene({

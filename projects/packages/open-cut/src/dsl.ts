@@ -352,6 +352,43 @@ export class Film {
         return this;
     }
 
+    /**
+     * Expose drawings on ones, twos or longer holds. The interval is scene
+     * time in seconds. Each drawing replaces the last on an exact frame,
+     * including a short final hold. The resulting items can sit between
+     * ordinary background and foreground tracks in the same scene.
+     *
+     * The sheet owns item timing and fades. Named drawings get a frame
+     * suffix so the same part can keep its name across poses.
+     */
+    cels(
+        { at = 0, dur, hold = 1 }: { at?: number; dur: number; hold?: number },
+        draw: (pose: { frame: number; seconds: number; index: number; progress: number }) => ItemInput[],
+    ): ItemInput[] {
+        const first = frames(at, this.fps);
+        const end = frames(at + dur, this.fps);
+        if (!Number.isSafeInteger(hold) || hold < 1 || !Number.isSafeInteger(first) || !Number.isSafeInteger(end) || at < 0 || end <= first) {
+            throw new RangeError('cels: expected a non-negative start, at least one frame and a positive integer hold');
+        }
+        const lastIndex = Math.floor((end - first - 1) / hold);
+        const items: ItemInput[] = [];
+        for (let index = 0; index <= lastIndex; index++) {
+            const frame = first + index * hold;
+            const pose = draw({ frame, seconds: frame / this.fps, index, progress: lastIndex ? index / lastIndex : 0 });
+            for (const item of pose) {
+                items.push({
+                    ...item,
+                    ...(item.id === undefined ? {} : { id: `${item.id}@${frame}` }),
+                    at: frame / this.fps,
+                    dur: Math.min(hold, end - frame) / this.fps,
+                    fadeIn: 0,
+                    fadeOut: 0,
+                });
+            }
+        }
+        return items;
+    }
+
     /** Declares a reusable element. Instances reference it by `id`, so one
      *  edit updates every placement. */
     component(id: string, items: ItemInput[]): this {
