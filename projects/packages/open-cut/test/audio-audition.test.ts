@@ -21,6 +21,38 @@ test('a tempo change, pickups and long loops keep separate picture and sample cl
     }
 });
 
+test('monitor inventory, silence and peak envelopes agree with the cropped WAV without editing the film', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-monitor-'));
+    const out = join(dir, 'monitor.wav');
+    const film = new Film({ width: 320, height: 180, fps: 24 });
+    film.scene({ duration: 2, items: [] });
+    film.audio({ notes: [0.55, 0.85].map(at => ({
+        track: 'keys', group: 'music', at, duration: 0.2, instrument: 'bell', pan: 1,
+    })) });
+    const before = JSON.stringify(film.toProject());
+    try {
+        assert.deepEqual(film.monitorTracks(), [{ track: 'keys', group: 'music', placements: 2 }]);
+        const silent = film.renderAudio(out, { solo: ['music'], mute: ['keys'] });
+        assert.equal(silent.peakSample, null);
+        assert.ok(silent.peaks.every(p => p === 0));
+        const r = film.renderAudio(out, { startFrame: 12, endFrame: 24 });
+        assert.deepEqual([r.startFrame, r.endFrame, r.sampleRate, r.samples], [12, 24, 44100, 22050]);
+        const bytes = readFileSync(out);
+        const pcm = new Float32Array(bytes.buffer, bytes.byteOffset + 44, r.samples * 2);
+        const samplePeaks = Array.from({ length: r.samples }, (_, i) => Math.max(Math.abs(pcm[i * 2]!), Math.abs(pcm[i * 2 + 1]!)));
+        const peak = Math.max(...samplePeaks);
+        assert.ok(peak > 0);
+        assert.equal(r.peakSample, samplePeaks.indexOf(peak));
+        assert.equal(r.peaks.length, 480);
+        const edge = (i: number) => Math.ceil(i * r.samples / r.peaks.length);
+        r.peaks.forEach((value, i) => assert.equal(Math.fround(value), Math.max(...samplePeaks.slice(edge(i), edge(i + 1)))));
+        assert.equal(JSON.stringify(film.toProject()), before);
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
+
 test('a performed onset moves actual PCM by samples, including a cropped pickup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-pickup-'));
     const out = join(dir, 'mix.wav');

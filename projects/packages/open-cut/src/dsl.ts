@@ -6,7 +6,7 @@
  */
 import { resolveCompositor } from './compositor.js';
 import { native } from './native.js';
-import { audition, type AudioSelection } from './audition.js';
+import type { AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 import type {
     ArchiveReport,
     AudioRenderOptions,
@@ -992,12 +992,17 @@ export class Film {
         });
     }
 
+    /** List routable sources without reading or decoding their media. */
+    monitorTracks(): MonitorTrack[] {
+        return native.monitorTracks(JSON.stringify(toWire(this.toProject())));
+    }
+
     /** Export stereo float WAV. Omit mastering options for summable stems.
      *  Ranges keep incoming tails and use the entire mix for normalization. */
-    renderAudio(outPath: string, options: AudioRenderOptions & AudioSelection = {}): { samples: number } {
+    renderAudio(outPath: string, options: AudioRenderOptions & AudioSelection = {}): AudioPreview {
         const { solo, mute, dry, ...render } = options;
-        const project = audition(this.toProject(), { solo, mute, dry });
-        return native.renderAudio({ ...render, project: JSON.stringify(toWire(project)), out: outPath });
+        const selection = JSON.stringify({ solo, mute, dry });
+        return native.renderAudio({ ...render, selection, project: JSON.stringify(toWire(this.toProject())), out: outPath });
     }
 
     /** Renders the compiled project into `outPath` (MP4).

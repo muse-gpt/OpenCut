@@ -146,7 +146,15 @@ fn render_project(ctx: CallContext) -> Result<JsValue> {
     render_output(ctx, false)
 }
 
-/// Write the film mix as stereo float WAV and return the sample count per channel.
+/// Inspect track identities without synthesizing the bed.
+#[function(js_name = "monitorTracks")]
+fn monitor_tracks(ctx: CallContext) -> Result<JsValue> {
+    let project = ctx.args().first().ok_or_else(|| Error::new("missing project"))?.as_string()?;
+    let tracks = media::render::monitor_tracks(&project).map_err(core_error)?;
+    json_to_js(ctx.env(), &json!(tracks))
+}
+
+/// Write a monitored mix as stereo float WAV and return its waveform.
 #[function(js_name = "renderAudio")]
 fn render_audio(ctx: CallContext) -> Result<JsValue> {
     render_output(ctx, true)
@@ -198,8 +206,10 @@ fn render_output(ctx: CallContext, audio_only: bool) -> Result<JsValue> {
         ..Default::default()
     };
     if audio_only {
-        let samples = media::render::render_audio_with(&project, path, &options).map_err(core_error)?;
-        return json_to_js(ctx.env(), &json!({ "samples": samples }));
+        let selection = optional_string(arg, "selection")?.unwrap_or_else(|| "{}".to_owned());
+        let selection = serde_json::from_str(&selection).map_err(|e| Error::new(format!("invalid audio selection: {e}")))?;
+        let report = media::render::audition_audio(&project, path, &options, &selection).map_err(core_error)?;
+        return json_to_js(ctx.env(), &json!(report));
     }
     let stats = media::render::render_project_with(&project, path, &options, &mut |done, total| {
         if done == total || done % 30 == 0 {
@@ -991,6 +1001,7 @@ impl wae::webview::IpcHandler for GuiIpc {
                 Err(_) => IpcOutcome::ReplyToPage(error_json("gui_state_poisoned", "project state is unavailable")),
             },
             "preview.range" => IpcOutcome::ReplyToPage(self.preview_range(&request, sink)),
+            "preview.audio" => IpcOutcome::ReplyToPage(self.preview_audio(&request)),
             "close" => IpcOutcome::CloseWindow,
             _ => IpcOutcome::ReplyToPage(error_json(
                 "ipc_unknown_type",
@@ -1001,6 +1012,39 @@ impl wae::webview::IpcHandler for GuiIpc {
 }
 
 impl GuiIpc {
+    fn preview_audio(&self, request: &serde_json::Value) -> String {
+        let id = request["id"].as_u64();
+        let failed = |message: &str| json!({ "type": "audio", "id": id, "error": message }).to_string();
+        let frame = |key: &str| request[key].as_u64().and_then(|n| u32::try_from(n).ok());
+        let (Some(_), Some(start), Some(end)) = (id, frame("startFrame"), frame("endFrame")) else {
+            return failed("invalid audio preview interval");
+        };
+        let selection = match serde_json::from_value(request["selection"].clone()) {
+            Ok(value) => value,
+            Err(error) => return failed(&format!("invalid audio selection: {error}")),
+        };
+        let (project, content_dir) = match gui_state().lock() {
+            Ok(state) => match state.as_ref() {
+                Some(state) => (state.project.clone(), state.content_dir.clone()),
+                None => return failed("no project is loaded"),
+            },
+            Err(_) => return failed("project state is unavailable"),
+        };
+        // Rotate two files so a pending audition never rewrites the one
+        // currently playing. The UI supplies no filesystem paths.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("previews/audio-{}-{}.wav", std::process::id(), serial % 2);
+        let options = RenderOptions { range: Some(FrameRange { start, end }), ..Default::default() };
+        match media::render::audition_audio(&project, &content_dir.join(&name), &options, &selection) {
+            Ok(report) => json!({
+                "type": "audio", "id": id, "report": report,
+                "url": format!("{name}?take={serial}"),
+            }).to_string(),
+            Err(error) => failed(&error.to_string()),
+        }
+    }
+
     fn preview_range(&self, request: &serde_json::Value, sink: &wae::webview::IpcSink) -> String {
         let start = request.get("startFrame").and_then(|value| value.as_u64());
         let end = request.get("endFrame").and_then(|value| value.as_u64());
@@ -1309,6 +1353,7 @@ register_module![
     render_project,
     project_accents,
     render_audio,
+    monitor_tracks,
     preview_frame,
     validate_production,
     plan_tasks,

@@ -8,6 +8,7 @@
  */
 import { createRequire } from 'node:module';
 import os from 'node:os';
+import type { AudioPreview, MonitorTrack } from './audition.js';
 
 const require = createRequire(import.meta.url);
 
@@ -395,7 +396,8 @@ export interface NativeBinding {
     /** WGSL bundles for the GPU compositor operators, as a JSON string. */
     gpuShaderBundles(): string;
     renderProject(options: { project: string; out: string } & RenderOptions): RenderResult;
-    renderAudio(options: { project: string; out: string } & AudioRenderOptions): { samples: number };
+    monitorTracks(project: string): MonitorTrack[];
+    renderAudio(options: { project: string; out: string; selection: string } & AudioRenderOptions): AudioPreview;
     previewRange(options: { project: string; out: string } & PreviewRangeOptions): RenderResult;
     openGui(options: GuiOpenOptions): { opened: boolean; reason?: string; title?: string };
     pumpEvents(): boolean;

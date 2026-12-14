@@ -296,6 +296,7 @@ if (command === 'gui') {
             fps: film.fps,
             durationFrames: film.durationFrames,
             scenes: film.scenes,
+            tracks: native.monitorTracks(projectJson),
         },
         production: {
             shots: shotList.length,

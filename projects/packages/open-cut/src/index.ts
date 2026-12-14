@@ -73,7 +73,7 @@ export { native } from './native.js';
 export type { RenderCheck } from './verify.js';
 export { verifyRender } from './verify.js';
 export type * from './types.js';
-export type { AudioSelection } from './audition.js';
+export type { AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 
 import { native } from './native.js';
 import type { ArchiveReport, AssetDigest, BuildInfo, DeliveryReport } from './native.js';
