@@ -459,7 +459,12 @@ export type InstrumentName =
     | 'bell'
     | 'marimba'
     | 'keys'
-    | 'strings';
+    | 'strings'
+    | 'bowed-section'
+    | 'bronze-bell'
+    | 'membrane-kick'
+    | 'glide-bass'
+    | 'finger-pluck';
 
 /** One instrument hit placed at `at` frames (`note` is a MIDI number). */
 export interface NoteSpec extends AudioRoute {
