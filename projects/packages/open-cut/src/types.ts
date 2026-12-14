@@ -385,8 +385,9 @@ export interface NarrationSpec extends AudioRoute {
     volume?: number;
 }
 
-/** The eight synthesized effect families of the shared sound core. */
-export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub' | 'ambience' | 'sparkle';
+/** Synthesized effects and Foley from the shared sound core. */
+export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub' | 'ambience' | 'sparkle'
+    | 'wing' | 'flock' | 'valley-wind' | 'stylus';
 
 /**
  * One synthesized effect placed at `at` frames. Name either `kind` (a family)
