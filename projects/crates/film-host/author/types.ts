@@ -395,6 +395,11 @@ export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub
  * overrides the resolved base spec.
  */
 export interface SfxSpec extends AudioRoute {
+    /** Listener-space trajectory. Starts at zero seconds, overrides pan,
+     *  interpolates between positions, then holds. Distance is in metres. */
+    path?: Array<{ at: number; pan: number; distance: number }>;
+    /** Stylus-only gains (0–1). Omitted components are at unity. */
+    layers?: { contact?: number; rebound?: number; surface?: number };
     /** Performed start in seconds. May precede the first frame. */
     onset?: number;
     at: number;

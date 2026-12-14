@@ -125,6 +125,8 @@ fn unknown_kind_is_an_explicit_error() {
 fn preset_and_family_are_mutually_exclusive_and_presets_resolve() {
     let mut preset = effect("", 0, 0.5);
     preset.request = SfxRequest {
+        path: Vec::new(),
+        layers: None,
         family: None,
         preset: Some("impact-deep".into()),
         duration: None,
