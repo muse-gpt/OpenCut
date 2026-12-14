@@ -28,8 +28,26 @@ export interface AudioAuditionRead {
     maxBlockFrames: number;
 }
 
+export interface AudioAuditionSeekOptions {
+    /** Checkpoint spacing in audio sample frames, not project frames. */
+    strideFrames: number;
+    /** Cancel preparation from another thread or process via this file. */
+    cancelFile?: string;
+}
+
+export interface AudioAuditionSeekReport {
+    /** Retained DSP states, excluding the implicit state at zero. */
+    checkpoints: number;
+    /** Sample frames mixed while preparing the index. Excludes source work. */
+    processedFrames: number;
+    /** Maximum additional history mixed before a read's start. */
+    maxHistoryFrames: number;
+}
+
 export interface AudioAuditionSession {
     readonly sampleRate: number;
+    /** Synchronously prepare checkpoints. Cancellation preserves the previous index. */
+    prepareSeekIndex(options: AudioAuditionSeekOptions): AudioAuditionSeekReport;
     /** Write a stereo float WAV before mastering. Throws after close. */
     read(outPath: string, range: AudioAuditionRange): AudioAuditionRead;
     /** Release the session and cached assets. Safe to call more than once. */

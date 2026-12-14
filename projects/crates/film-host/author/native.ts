@@ -1,4 +1,4 @@
-import type { AudioAuditionRange, AudioAuditionRead, AudioPreview, MonitorTrack } from './audition.js';
+import type { AudioAuditionRange, AudioAuditionRead, AudioAuditionSeekOptions, AudioAuditionSeekReport, AudioPreview, MonitorTrack } from './audition.js';
 
 export interface RenderResult {
     frames: number;
@@ -351,6 +351,7 @@ export interface FilmBinding {
     monitorTracks(project: string): MonitorTrack[];
     renderAudio(options: { project: string; out: string; selection: string } & AudioRenderOptions): AudioPreview;
     openAudioAudition(options: { project: string; selection: string }): { session: number; sampleRate: number };
+    prepareAudioAuditionSeekIndex(options: { session: number } & AudioAuditionSeekOptions): AudioAuditionSeekReport;
     readAudioAudition(options: { session: number; out: string } & AudioAuditionRange): AudioAuditionRead;
     closeAudioAudition(options: { session: number }): boolean;
     previewRange(options: { project: string; out: string } & PreviewRangeOptions): RenderResult;

@@ -83,6 +83,23 @@ pub fn open_audio_audition(ctx: CallContext) -> Result<JsValue> {
     })
 }
 
+/// Prepare bounded history replay for an existing pre-mastering audition.
+pub fn prepare_audio_audition_seek_index(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx.args().first().copied().ok_or_else(|| Error::new("missing audition options"))?;
+    let id = optional_u32(arg, "session")?.ok_or_else(|| Error::new("missing audition session"))?;
+    let stride = optional_u32(arg, "strideFrames")?.and_then(|n| std::num::NonZeroUsize::new(n as usize))
+        .ok_or_else(|| Error::new("strideFrames must be a positive sample frame count"))?;
+    let cancel_file = optional_string(arg, "cancelFile")?;
+    let cancel = || cancel_file.as_ref().is_some_and(|p| std::path::Path::new(p).exists());
+    let report = AUDITIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let session = slot.sessions.get_mut(&id).ok_or_else(|| Error::new("unknown audio audition session"))?;
+        session.prepare_seek_index(stride, &cancel).map_err(core_error)
+    })?;
+    json_to_js(ctx.env(), &json!({"checkpoints": report.checkpoints,
+        "processedFrames": report.processed_frames, "maxHistoryFrames": report.max_history_frames}))
+}
+
 /// Write a frame interval from an open audition, with waveform and work report.
 pub fn read_audio_audition(ctx: CallContext) -> Result<JsValue> {
     let arg = ctx.args().first().copied().ok_or_else(|| Error::new("missing audition options"))?;
@@ -1083,6 +1100,7 @@ macro_rules! register_film_module {
             monitor_tracks => "monitorTracks",
             render_audio => "renderAudio",
             open_audio_audition => "openAudioAudition",
+            prepare_audio_audition_seek_index => "prepareAudioAuditionSeekIndex",
             read_audio_audition => "readAudioAudition",
             close_audio_audition => "closeAudioAudition",
             preview_frame => "previewFrame",

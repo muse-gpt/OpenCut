@@ -64,7 +64,7 @@ export type {
 export type { RenderCheck } from './verify.js';
 export { verifyRender } from './verify.js';
 export type * from './types.js';
-export type { AudioAuditionRange, AudioAuditionRead, AudioAuditionSelection, AudioAuditionSession, AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
+export type { AudioAuditionRange, AudioAuditionRead, AudioAuditionSeekOptions, AudioAuditionSeekReport, AudioAuditionSelection, AudioAuditionSession, AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 
 import { native } from '../native.js';
 import type { ArchiveReport, AssetDigest, DeliveryReport } from './native.js';

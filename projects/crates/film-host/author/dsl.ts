@@ -1059,6 +1059,13 @@ export class Film {
         let closed = false;
         return {
             sampleRate,
+            prepareSeekIndex({ strideFrames, cancelFile }) {
+                if (closed) throw new Error('Audio audition session is closed');
+                if (!Number.isInteger(strideFrames) || strideFrames <= 0 || strideFrames > 0xffffffff) {
+                    throw new RangeError('strideFrames must be a positive 32-bit sample frame count');
+                }
+                return native.prepareAudioAuditionSeekIndex({ session, strideFrames, cancelFile });
+            },
             read(outPath, range) {
                 if (closed) throw new Error('Audio audition session is closed');
                 return native.readAudioAudition({ ...range, session, out: outPath });

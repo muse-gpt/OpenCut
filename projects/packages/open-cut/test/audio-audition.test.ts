@@ -211,10 +211,22 @@ test('a stateful audition reuses mix state and preserves output on cancellation'
             assert.equal(result.preview.samples, 44100);
             assert.ok(result.preview.peaks.some(peak => peak > 0));
             assert.deepEqual(readFileSync(out).subarray(44), full.subarray(44 + 44100 * 8));
+            for (const strideFrames of [0, 0.5, 2 ** 32]) {
+                assert.throws(() => session.prepareSeekIndex({ strideFrames }), /strideFrames/);
+            }
+            assert.throws(() => session.prepareSeekIndex({ strideFrames: 1 }), /64 checkpoints/);
+            assert.deepEqual(session.prepareSeekIndex({ strideFrames: 22050 }), {
+                checkpoints: 3, processedFrames: 66150, maxHistoryFrames: 22049,
+            });
+            assert.throws(() => session.prepareSeekIndex({ strideFrames: 44100, cancelFile: out }), /cancel/i);
+            const indexed = session.read(out, { startFrame: 12, endFrame: 24 });
+            assert.deepEqual([indexed.processedStart, indexed.processedEnd], [22050, 44100]);
+            assert.deepEqual(readFileSync(out).subarray(44), full.subarray(44 + 22050 * 8, 44 + 44100 * 8));
         } finally {
             session.close();
         }
         session.close();
+        assert.throws(() => session.prepareSeekIndex({ strideFrames: 22050 }), /closed/);
         assert.throws(() => session.read(out, { startFrame: 0, endFrame: 24 }), /closed/);
     } finally {
         rmSync(out, { force: true });
