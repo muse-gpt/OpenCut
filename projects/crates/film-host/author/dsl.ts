@@ -408,6 +408,32 @@ export class Film {
         return this;
     }
 
+    /** Place an aligned recording and optionally lengthen measured word gaps.
+     *  Use the returned clips in audio() and absolute word ranges in picture
+     *  and subtitle cues. The recording and input timings stay untouched. */
+    narration(input: {
+        src: string;
+        at?: number;
+        track?: string;
+        volume?: number;
+        words: readonly { text: string; startMs: number; endMs: number }[];
+        pauses?: readonly { before: number; frames: number }[];
+    }) {
+        const plan = native.projectNarration(JSON.stringify(toWire([
+            input.words, this.fps, frames(input.at ?? 0, this.fps), input.pauses ?? [],
+        ])));
+        return {
+            words: plan.words.map((range, index) => ({ text: input.words[index]!.text, range })),
+            clips: plan.segments.map(({ at, offset, duration }) => ({
+                src: input.src, at: at / this.fps, offset: offset / this.fps, required: true,
+                track: input.track ?? 'narration', volume: input.volume ?? 1,
+                dur: duration === null ? undefined : duration / this.fps,
+                fadeIn: offset === 0 ? 0 : 1 / this.fps,
+                fadeOut: duration === null ? 0 : 1 / this.fps,
+            })),
+        };
+    }
+
     /** Sets the audio bed. `sfx.at`, `voice.at`, `notes.at`, `patterns.at`,
      *  clip times and narration delay are in seconds here; the compiler
      *  converts them to frames for the IR. Effects, songs, instruments and

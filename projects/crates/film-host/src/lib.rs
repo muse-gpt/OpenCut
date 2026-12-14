@@ -6,6 +6,16 @@ use media::render::{FrameRange, RenderOptions, RenderStats};
 use serde_json::json;
 use wae::{CallContext, Env, Error, JsValue, Result};
 
+/// Project speech timing and audio splits through the shared narration clock.
+pub fn project_narration(ctx: CallContext) -> Result<JsValue> {
+    use media::audio::narration::{Pause, project};
+    let input = ctx.args().first().ok_or_else(|| Error::new("missing narration"))?.as_string()?;
+    let (words, fps, at, pauses): (Vec<media::voice::WordTiming>, u32, u32, Vec<Pause>) =
+        serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid narration: {e}")))?;
+    let plan = project(&words, fps, at, &pauses).map_err(core_error)?;
+    json_to_js(ctx.env(), &json!(plan))
+}
+
 /// Project a batch of musical positions using the shared performance clock.
 pub fn project_accents(ctx: CallContext) -> Result<JsValue> {
     use media::audio::clock::{Accent, Tempo, project_accents};
@@ -1004,6 +1014,7 @@ macro_rules! register_film_module {
     ($($local:ident),+ $(,)?) => {
         $crate::register_film_module!(@exports [$($local),+]
             project_accents => "projectAccents",
+            project_narration => "projectNarration",
             render_project => "renderProject",
             monitor_tracks => "monitorTracks",
             render_audio => "renderAudio",

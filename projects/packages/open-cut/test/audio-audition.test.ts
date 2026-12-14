@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Film, projectAccents, video } from '../dist/index.js';
@@ -70,6 +70,40 @@ test('a performed onset moves actual PCM by samples, including a cropped pickup'
         assert.deepEqual(pcm(30, 0.012).subarray(n), origin.subarray(0, -n));
         assert.deepEqual(pcm(24, -0.012).subarray(0, -n), origin.subarray(n));
     } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
+
+test('measured pauses move the recorded tail and leave one picture frame of fade on each side', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-speech-'));
+    const src = join(dir, 'voice.wav'), out = join(dir, 'mix.wav');
+    const film = new Film({ width: 320, height: 180, fps: 30 });
+    film.scene({ duration: 2, items: [] });
+    const words = [{ text: '看', startMs: 90, endMs: 400 }, { text: '光', startMs: 600, endMs: 900 }];
+    const saved = film.narration({ src, words, pauses: [{ before: 1, frames: 12 }] });
+    assert.deepEqual(saved.words.map(w => w.range), [[3, 12], [30, 39]]);
+    assert.throws(() => film.narration({ src, words: [words[0]!, { ...words[1]!, startMs: 410 }],
+        pauses: [{ before: 1, frames: 12 }] }), /gap/);
+    // A constant reference reveals the entire gain ramp, including its midpoint.
+    const wav = Buffer.alloc(44 + 44100 * 4);
+    wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22);
+    wav.writeUInt32LE(44100, 24); wav.writeUInt32LE(176400, 28); wav.writeUInt16LE(4, 32);
+    wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+    for (let i = 44; i < wav.length; i += 2) wav.writeInt16LE(i < 44 + 22050 * 4 ? 8192 : 16384, i);
+    writeFileSync(src, wav);
+    try {
+        film.audio({ clips: saved.clips }).renderAudio(out);
+        const mix = readFileSync(out);
+        const sample = (i: number) => mix.readFloatLE(44 + i * 8);
+        const cut = 22050, resume = cut + 12 * 1470;
+        assert.ok(Math.abs(sample(cut - 736) - 0.125) < 0.001);
+        assert.ok(mix.subarray(44 + cut * 8, 44 + resume * 8).every(v => v === 0));
+        assert.ok(Math.abs(sample(resume + 735) - 0.25) < 0.001);
+        assert.ok(Math.abs(sample(resume + 1470) - 0.5) < 0.001);
+    } finally {
+        rmSync(src, { force: true });
         rmSync(out, { force: true });
         rmdirSync(dir);
     }

@@ -342,6 +342,10 @@ export interface FrameLookup {
 export type AudioRenderOptions = Pick<RenderOptions, 'startFrame' | 'endFrame' | 'cancelFile' | 'limiterCeilingDb' | 'loudnessTargetLufs'>;
 
 export interface FilmBinding {
+    projectNarration(input: string): {
+        words: Array<[number, number]>;
+        segments: Array<{ at: number; offset: number; duration: number | null }>;
+    };
     projectAccents(score: string): Array<{ contact: number; onset: number; frame: number; sample: number }>;
     renderProject(options: { project: string; out: string } & RenderOptions): RenderResult;
     monitorTracks(project: string): MonitorTrack[];

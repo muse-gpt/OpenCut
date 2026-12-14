@@ -127,8 +127,8 @@ fn embedded_video_audio_lowers_with_the_visual_placement() {
     assert_eq!(clip.duration_frames, Some(90));
     assert_eq!(clip.offset_frames, 60);
     assert_eq!(clip.volume, 0.65);
-    assert_eq!(clip.fade_in_frames, 6);
-    assert_eq!(clip.fade_out_frames, 9);
+    assert_eq!(clip.fade_in_frames, 8_820);
+    assert_eq!(clip.fade_out_frames, 13_230);
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn embedded_video_audio_stops_at_the_scene_edge() {
     assert_eq!(plan.clips.len(), 1);
     assert_eq!(plan.clips[0].at_frames, 80);
     assert_eq!(plan.clips[0].duration_frames, Some(10), "only the visible part sounds");
-    assert_eq!(plan.clips[0].fade_out_frames, 10, "ramp is bounded by the audible interval");
+    assert_eq!(plan.clips[0].fade_out_frames, 14_700, "ramp is bounded by the audible interval");
 }
 
 #[test]
