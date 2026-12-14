@@ -1,6 +1,6 @@
 /**
  * UMBRA • an imaginary eclipse in three woodcut plates.
- * node projects/films/promotional/umbra.ts [output.mp4]
+ * node projects/films/promotional/umbra.ts [output.mp4] [--original | --arrangement | --dry] [--stems]
  * No fonts, bitmaps or recorded tracks. All coordinates refer to a 1600 × 900 plate.
  */
 import { pathToFileURL } from 'node:url';
@@ -239,17 +239,35 @@ export const performance = {
         instrument: n.instrument === 'strings' ? 'bowed-section' : n.instrument === 'bell' ? 'bronze-bell' : n.instrument,
     })),
 };
-film.audio(performance);
+export const mix = {
+    ...performance,
+    mix: {
+        size: 0.92, tail: 1.46,
+        tracks: [
+            { track: 'cello', gain: 0.91, send: 0.14 },
+            { track: 'viola', send: 0.31 },
+            { track: 'bow', gain: 0.87, send: 0.36 },
+            { track: 'bronze', send: 0.47 },
+            { track: 'answer', send: 0.22 },
+            { track: 'wings', gain: 1.14, send: 0.19 },
+            { track: 'air', gain: 1.2, send: 0.32 },
+        ],
+    },
+};
+film.audio(mix);
 export default film;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const baseline = process.argv.includes('--original');
     if (baseline) film.audio(original);
     else if (process.argv.includes('--arrangement')) film.audio(arrangement);
+    else if (process.argv.includes('--dry')) film.audio(performance);
     if (process.argv.includes('--stems')) {
         const base = process.argv[2] ?? 'umbra.mp4';
         film.renderAudio(base + '.mix.wav');
+        film.renderAudio(base + '.dry.wav', { dry: true });
+        film.renderAudio(base + '.no-fx.wav', { mute: baseline ? ['sfx'] : ['shadow'] });
         for (const track of baseline ? ['notes', 'sfx'] : ['score', 'wings', 'air', 'shadow']) {
-            film.renderAudio(base + '.' + track + '.wav', { solo: [track] });
+            film.renderAudio(base + '.' + track + '.wav', { solo: [track], dry: true });
         }
         film.renderAudio(base + '.excerpt.wav', { startFrame: 96, endFrame: 288, loudnessTargetLufs: -17, limiterCeilingDb: -1.5 });
     } else {
