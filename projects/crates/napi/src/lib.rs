@@ -120,6 +120,17 @@ fn gpu_shader_bundles(ctx: CallContext) -> Result<JsValue> {
     ctx.env().string(&text)
 }
 
+/// Project a batch of musical positions using the shared performance clock.
+#[function(js_name = "projectAccents")]
+fn project_accents(ctx: CallContext) -> Result<JsValue> {
+    use media::audio::clock::{Accent, Tempo, project_accents};
+    let input = ctx.args().first().ok_or_else(|| Error::new("missing score"))?.as_string()?;
+    let (tempo, phase, accents, fps, rate): (Vec<Tempo>, f64, Vec<Accent>, u32, u32) =
+        serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid score: {e}")))?;
+    let timings = project_accents(&tempo, phase, &accents, media::types::TimeBase::from_fps(fps), rate).map_err(core_error)?;
+    json_to_js(ctx.env(), &json!(timings))
+}
+
 /// Render a project JSON string into an MP4 file.
 ///
 /// Argument: `{ project, out, startFrame?, endFrame?, cancelFile?, audioCodec? }`.
@@ -1296,6 +1307,7 @@ register_module![
     gpu_status,
     gpu_shader_bundles,
     render_project,
+    project_accents,
     render_audio,
     preview_frame,
     validate_production,

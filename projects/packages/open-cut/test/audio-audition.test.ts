@@ -3,7 +3,45 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { Film, video } from '../dist/index.js';
+import { Film, projectAccents, video } from '../dist/index.js';
+
+test('a tempo change, pickups and long loops keep separate picture and sample clocks', () => {
+    const tempo = [{ beat: 0, bpm: 120 }, { beat: 8, bpm: 137 }];
+    for (const fps of [24, 30]) for (const sampleRate of [44100, 48000]) {
+        const clock = { tempo, phase: 0.137, fps, sampleRate };
+        const accents = [{ beat: 137008, offsetMs: -12 }, { beat: 8, offsetMs: 12 }, { beat: 1, attackMs: 17 }];
+        const timings = projectAccents(clock, accents);
+        const expected = [[60004.137, 60004.125], [4.137, 4.149], [0.637, 0.62]];
+        timings.forEach(({ sample, frame }, i) => {
+            const [picture, sound] = expected[i]!;
+            assert.ok(Math.abs(frame - picture! * fps) <= 0.500001);
+            assert.ok(Math.abs(sample - sound! * sampleRate) <= 0.500001);
+        });
+        assert.throws(() => projectAccents({ ...clock, tempo: [...tempo].reverse() }, accents));
+    }
+});
+
+test('a performed onset moves actual PCM by samples, including a cropped pickup', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-pickup-'));
+    const out = join(dir, 'mix.wav');
+    function pcm(fps: number, onset: number) {
+        const film = new Film({ width: 320, height: 180, fps });
+        film.scene({ duration: 1, items: [] });
+        film.audio({ notes: [{ at: 0, onset, instrument: 'bell', duration: 0.34, seed: 71 }] });
+        film.renderAudio(out);
+        return readFileSync(out).subarray(44);
+    }
+    try {
+        const origin = pcm(24, 0);
+        const n = 529 * 8;
+        assert.ok(origin.some(v => v !== 0));
+        assert.deepEqual(pcm(30, 0.012).subarray(n), origin.subarray(0, -n));
+        assert.deepEqual(pcm(24, -0.012).subarray(0, -n), origin.subarray(n));
+    } finally {
+        rmSync(out, { force: true });
+        rmdirSync(dir);
+    }
+});
 
 test('float stems null against the mix, range mastering preserves tails and failures preserve output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-audition-'));

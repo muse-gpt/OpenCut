@@ -394,6 +394,8 @@ export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub
  * overrides the resolved base spec.
  */
 export interface SfxSpec extends AudioRoute {
+    /** Performed start in seconds. May precede the first frame. */
+    onset?: number;
     at: number;
     volume?: number;
     kind?: SfxFamily;
@@ -461,6 +463,8 @@ export type InstrumentName =
 
 /** One instrument hit placed at `at` frames (`note` is a MIDI number). */
 export interface NoteSpec extends AudioRoute {
+    /** Performed start in seconds. Omit for the original frame clock. */
+    onset?: number;
     at: number;
     instrument: InstrumentName;
     note?: number;

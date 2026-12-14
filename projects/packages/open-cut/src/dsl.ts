@@ -1018,6 +1018,17 @@ export class Film {
     }
 }
 
+/** Map absolute quarter notes to picture contacts and performed sound onsets.
+ * Pass contact as `at` and onset as `onset` to a note or effect. */
+export function projectAccents(
+    clock: { tempo: readonly { beat: number; bpm: number }[]; fps: number; phase?: number; sampleRate?: number },
+    accents: readonly { beat: number; offsetMs?: number; attackMs?: number }[],
+) {
+    return native.projectAccents(JSON.stringify(toWire([
+        clock.tempo, clock.phase ?? 0, accents, clock.fps, clock.sampleRate ?? 44100,
+    ])));
+}
+
 /** Reference a declared design role, e.g. `colorToken('accent') === '$accent'`. */
 export function colorToken(role: string): string {
     return role.startsWith('$') ? role : `$${role}`;

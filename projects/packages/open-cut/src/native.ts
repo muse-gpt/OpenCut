@@ -388,6 +388,7 @@ export interface FrameLookup {
 export type AudioRenderOptions = Pick<RenderOptions, 'startFrame' | 'endFrame' | 'cancelFile' | 'limiterCeilingDb' | 'loudnessTargetLufs'>;
 
 export interface NativeBinding {
+    projectAccents(score: string): Array<{ contact: number; onset: number; frame: number; sample: number }>;
     version(): string;
     build(): BuildInfo;
     gpuStatus(): GpuStatus;
