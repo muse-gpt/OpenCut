@@ -435,6 +435,9 @@ export interface InstanceOverride {
     node: string;
     /** Replacement text for a `text` node. */
     content?: string;
+    /** Primary colour of this node in this placement only; design roles are
+     *  already resolved, so pass a concrete colour. */
+    color?: string;
     /** Hide the node in this placement only. */
     hidden?: boolean;
 }

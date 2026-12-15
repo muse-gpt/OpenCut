@@ -211,17 +211,21 @@ test('an instance override changes one placement and leaves the definition alone
         const plain = makeFilm();
         const hidden = makeFilm([{ node: 'plate', hidden: true }]);
         const retitled = makeFilm([{ node: 'tag', content: 'B' }]);
+        const tinted = makeFilm([{ node: 'plate', color: '#00ff00' }]);
         assert.deepEqual(plain.toProject().scenes[0].items[0].overrides, undefined, 'no override is not an empty list on the wire');
         assert.deepEqual(hidden.toProject().scenes[0].items[0].overrides, [{ node: 'plate', hidden: true }]);
         assert.deepEqual(retitled.toProject().scenes[0].items[0].overrides, [{ node: 'tag', content: 'B' }]);
+        assert.deepEqual(tinted.toProject().scenes[0].items[0].overrides, [{ node: 'plate', color: '#00ff00' }]);
         const frame = (film: Film) => {
             film.preview(0, out);
             return readFileSync(out);
         };
         assert.notDeepEqual(frame(hidden), frame(plain), 'hiding the plate must change the frame');
         assert.notDeepEqual(frame(retitled), frame(plain), 'rewriting the tag must change the frame');
+        assert.notDeepEqual(frame(tinted), frame(plain), 'recolouring the plate must change the frame');
         assert.throws(() => makeFilm([{ node: 'ghost', hidden: true }]).preview(0, out), /does not declare/);
         assert.throws(() => makeFilm([{ node: 'plate', content: 'B' }]).preview(0, out), /not a text node/);
+        assert.throws(() => makeFilm([{ node: 'plate', color: '$accent' }]).preview(0, out), /unreadable colour/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
