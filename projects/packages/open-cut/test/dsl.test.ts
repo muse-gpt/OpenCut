@@ -13,6 +13,18 @@ import { Film, counter, image, instance, layer, shape, text, video } from '../di
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
+test('the film carries an exact rational clock, compositing space and key light', () => {
+    const film = new Film({ width: 64, height: 64, fps: 30, rationalFps: [30000, 1001], compositing: 'linear-srgb', light: { elevation: 0.6, intensity: 0.9 } })
+        .scene({ duration: 1, items: [shape({ x: 0.5, y: 0.5, w: 0.5, h: 0.5, shape: 'rect', color: '#c06030', material: { grain: 0.6, roughness: 0.4 } })] });
+    const project = film.toProject();
+    assert.deepEqual(project.rationalFps, [30000, 1001]);
+    assert.equal(project.compositing, 'linear-srgb');
+    assert.deepEqual(project.light, { elevation: 0.6, intensity: 0.9 });
+    assert.deepEqual((project.scenes[0].items as Record<string, unknown>[])[0].material, { grain: 0.6, roughness: 0.4 });
+    assert.throws(() => new Film({ fps: 24, rationalFps: [30000, 1001] }), RangeError, '24 vs 29.97 must be refused');
+    assert.throws(() => new Film({ fps: 30, rationalFps: [30000, 0] }), RangeError);
+});
+
 test('the project clock keeps component content in sync on both sides of a crossfade', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-project-clock-'));
     const out = join(dir, 'frame.png');

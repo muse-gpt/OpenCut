@@ -62,10 +62,41 @@ export type Ease =
     | 'in-out-quart'
     | 'out-back';
 
+/** Whole-film compositing color space. One choice per project: mixing
+ *  linear and stored blending in the same film gives two different brightness
+ *  laws for isolated groups and direct draws. */
+export type CompositingSpace = 'stored' | 'linear-srgb';
+
+/** Project-level key light for material shading. Angles are radians. */
+export interface LightInput {
+    azimuth?: number;
+    elevation: number;
+    intensity?: number;
+}
+
+/** Surface material for shapes: procedural grain and linear-light specular. */
+export interface MaterialInput {
+    roughness?: number;
+    metallic?: number;
+    emissive?: number;
+    grain?: number;
+    scale?: number;
+}
+
 export interface FilmOptions {
     width?: number;
     height?: number;
     fps?: number;
+    /**
+     * Exact rational frames per second, e.g. `[30000, 1001]` for NTSC. Every
+     * seconds↔frames conversion and the encoded clock use this base; `fps`
+     * must agree with it within rounding.
+     */
+    rationalFps?: [number, number];
+    /** Compositing color space for the whole film; defaults to `stored`. */
+    compositing?: CompositingSpace;
+    /** Declared key light; shapes with `material` shade under it in linear light. */
+    light?: LightInput;
     /** Visual controls. `vignette` is off unless declared here. */
     post?: PostSpec;
     /** Explicit font files; omit to let the host discover them and report them. */
@@ -337,6 +368,11 @@ export class Film {
     readonly width: number;
     readonly height: number;
     readonly fps: number;
+    /** Exact frames per second: the rational value when declared, else `fps`. */
+    readonly rate: number;
+    readonly rationalFps: [number, number] | undefined;
+    readonly compositing: CompositingSpace;
+    readonly light: LightInput | null;
     private readonly post: PostSpec;
     private readonly fonts: FontsSpec | null;
     private designSpec: DesignSpec | null;
@@ -350,7 +386,32 @@ export class Film {
     constructor(options: FilmOptions = {}) {
         this.width = options.width ?? 1920;
         this.height = options.height ?? 1080;
-        this.fps = options.fps ?? 30;
+        const rational = options.rationalFps;
+        if (rational !== undefined) {
+            const [numerator, denominator] = rational;
+            if (!Number.isInteger(numerator) || !Number.isInteger(denominator) || numerator <= 0 || denominator <= 0) {
+                throw new RangeError(`rationalFps needs positive integer parts, got [${numerator}, ${denominator}]`);
+            }
+            const exact = numerator / denominator;
+            // The integer fps is a compatibility hint; a declared rational base
+            // that disagrees with it is a contradiction, not a rounding choice.
+            if (options.fps !== undefined && Math.abs(options.fps - exact) > 0.5) {
+                throw new RangeError(`fps ${options.fps} disagrees with the rational time base ${numerator}/${denominator}`);
+            }
+            this.rationalFps = [numerator, denominator];
+            this.rate = exact;
+            this.fps = options.fps ?? Math.round(exact);
+        }
+        else {
+            this.rationalFps = undefined;
+            this.fps = options.fps ?? 30;
+            this.rate = this.fps;
+        }
+        this.compositing = options.compositing ?? 'stored';
+        this.light = options.light ?? null;
+        if (this.light !== null && (!Number.isFinite(this.light.elevation) || this.light.elevation < 0)) {
+            throw new RangeError('light elevation must be a nonnegative finite angle');
+        }
         this.post = normalizePost(options.post ?? {});
         this.fonts = options.fonts ?? null;
         this.designSpec = options.design ?? null;
@@ -384,8 +445,8 @@ export class Film {
         { at = 0, dur, hold = 1 }: { at?: number; dur: number; hold?: number },
         draw: (pose: { frame: number; seconds: number; index: number; progress: number }) => ItemInput[],
     ): ItemInput[] {
-        const first = frames(at, this.fps);
-        const end = frames(at + dur, this.fps);
+        const first = frames(at, this.rate);
+        const end = frames(at + dur, this.rate);
         if (!Number.isSafeInteger(hold) || hold < 1 || !Number.isSafeInteger(first) || !Number.isSafeInteger(end) || at < 0 || end <= first) {
             throw new RangeError('cels: expected a non-negative start, at least one frame and a positive integer hold');
         }
@@ -393,13 +454,13 @@ export class Film {
         const items: ItemInput[] = [];
         for (let index = 0; index <= lastIndex; index++) {
             const frame = first + index * hold;
-            const pose = draw({ frame, seconds: frame / this.fps, index, progress: lastIndex ? index / lastIndex : 0 });
+            const pose = draw({ frame, seconds: frame / this.rate, index, progress: lastIndex ? index / lastIndex : 0 });
             for (const item of pose) {
                 items.push({
                     ...item,
                     ...(item.id === undefined ? {} : { id: `${item.id}@${frame}` }),
-                    at: frame / this.fps,
-                    dur: Math.min(hold, end - frame) / this.fps,
+                    at: frame / this.rate,
+                    dur: Math.min(hold, end - frame) / this.rate,
                     fadeIn: 0,
                     fadeOut: 0,
                 });
@@ -427,16 +488,16 @@ export class Film {
         pauses?: readonly { before: number; frames: number }[];
     }) {
         const plan = native.projectNarration(JSON.stringify(toWire([
-            input.words, this.fps, frames(input.at ?? 0, this.fps), input.pauses ?? [],
+            input.words, this.fps, frames(input.at ?? 0, this.rate), input.pauses ?? [],
         ])));
         return {
             words: plan.words.map((range, index) => ({ text: input.words[index]!.text, range })),
             clips: plan.segments.map(({ at, offset, duration }) => ({
-                src: input.src, at: at / this.fps, offset: offset / this.fps, required: true,
+                src: input.src, at: at / this.rate, offset: offset / this.rate, required: true,
                 track: input.track ?? 'narration', volume: input.volume ?? 1,
-                dur: duration === null ? undefined : duration / this.fps,
-                fadeIn: offset === 0 ? 0 : 1 / this.fps,
-                fadeOut: duration === null ? 0 : 1 / this.fps,
+                dur: duration === null ? undefined : duration / this.rate,
+                fadeIn: offset === 0 ? 0 : 1 / this.rate,
+                fadeOut: duration === null ? 0 : 1 / this.rate,
             })),
         };
     }
@@ -460,22 +521,22 @@ export class Film {
             bgm: spec.bgm,
             narration: spec.narration
                 ? { track: spec.narration.track, group: spec.narration.group, wav: spec.narration.wav,
-                    delayFrames: frames(spec.narration.delay ?? 0, this.fps), volume: spec.narration.volume }
+                    delayFrames: frames(spec.narration.delay ?? 0, this.rate), volume: spec.narration.volume }
                 : null,
-            sfx: (spec.sfx ?? []).map((sfx) => ({ ...sfx, at: frames(sfx.at, this.fps) })),
-            voice: (spec.voice ?? []).map((voice) => ({ ...voice, at: frames(voice.at, this.fps) })),
-            notes: (spec.notes ?? []).map((note) => ({ ...note, at: frames(note.at, this.fps) })),
-            patterns: (spec.patterns ?? []).map((pattern) => ({ ...pattern, at: frames(pattern.at, this.fps) })),
+            sfx: (spec.sfx ?? []).map((sfx) => ({ ...sfx, at: frames(sfx.at, this.rate) })),
+            voice: (spec.voice ?? []).map((voice) => ({ ...voice, at: frames(voice.at, this.rate) })),
+            notes: (spec.notes ?? []).map((note) => ({ ...note, at: frames(note.at, this.rate) })),
+            patterns: (spec.patterns ?? []).map((pattern) => ({ ...pattern, at: frames(pattern.at, this.rate) })),
             clips: (spec.clips ?? []).map((clip) => ({
                 src: clip.src,
                 track: clip.track,
                 group: clip.group,
-                at: frames(clip.at ?? 0, this.fps),
-                dur: clip.dur === undefined ? null : frames(clip.dur, this.fps),
-                offsetFrames: frames(clip.offset ?? 0, this.fps),
+                at: frames(clip.at ?? 0, this.rate),
+                dur: clip.dur === undefined ? null : frames(clip.dur, this.rate),
+                offsetFrames: frames(clip.offset ?? 0, this.rate),
                 volume: clip.volume,
-                fadeIn: clip.fadeIn === undefined ? undefined : frames(clip.fadeIn, this.fps),
-                fadeOut: clip.fadeOut === undefined ? undefined : frames(clip.fadeOut, this.fps),
+                fadeIn: clip.fadeIn === undefined ? undefined : frames(clip.fadeIn, this.rate),
+                fadeOut: clip.fadeOut === undefined ? undefined : frames(clip.fadeOut, this.rate),
                 required: clip.required,
             })),
         };
@@ -486,7 +547,7 @@ export class Film {
      *  interpolated continuously, so the result plays as one take. */
     camera(keys: Array<{ at: number; zoom: number; focus?: [number, number]; rotate?: number; ease?: Ease }>): this {
         this.cameraKeys = keys.map((key) => ({
-            at: frames(key.at, this.fps),
+            at: frames(key.at, this.rate),
             zoom: key.zoom,
             focus: key.focus ?? [0.5, 0.5],
             rotate: key.rotate ?? 0,
@@ -498,11 +559,11 @@ export class Film {
     private compileScenes(): CompiledScene[] {
         let previousEnd = 0;
         return this.sceneList.map((input, index) => {
-            const duration = Math.max(1, frames(input.duration, this.fps));
+            const duration = Math.max(1, frames(input.duration, this.rate));
             const transition = input.transition
                 ? {
                       kind: input.transition.kind,
-                      frames: Math.max(1, frames(input.transition.duration, this.fps)),
+                      frames: Math.max(1, frames(input.transition.duration, this.rate)),
                       ease: input.transition.ease,
                   }
                 : undefined;
@@ -523,7 +584,7 @@ export class Film {
 
     /** Total duration in seconds, using the compiled transition overlaps. */
     get seconds(): number {
-        return this.durationFrames / this.fps;
+        return this.durationFrames / this.rate;
     }
 
     /** Scene handles with their absolute half-open frame ranges.
@@ -567,7 +628,7 @@ export class Film {
                 duration,
                 transition,
                 background: scene.background,
-                items: (scene.items ?? []).map((item) => compileItem(item, this.fps, scene.duration)),
+                items: (scene.items ?? []).map((item) => compileItem(item, this.rate, scene.duration)),
                 design: scene.design,
                 camera: scene.camera
                     ? {
@@ -585,11 +646,14 @@ export class Film {
             width: this.width,
             height: this.height,
             fps: this.fps,
+            rationalFps: this.rationalFps,
+            compositing: this.compositing,
+            light: this.light,
             durationFrames: this.durationFrames,
             scenes,
             components: this.componentList.map((component) => ({
                 id: component.id,
-                items: component.items.map((item) => compileItem(item, this.fps, this.seconds, 1)),
+                items: component.items.map((item) => compileItem(item, this.rate, this.seconds, 1)),
             })),
             audio: this.audioSpec,
             camera: this.cameraKeys,
@@ -1129,7 +1193,12 @@ export function toWire(value: unknown): unknown {
     if (value !== null && typeof value === 'object') {
         const out: Record<string, unknown> = {};
         for (const [key, inner] of Object.entries(value)) {
-            out[key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] = toWire(inner);
+            const wire = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+            // The authoring form is the compact `[30000, 1001]`; the scene IR
+            // names the parts so `deny_unknown_fields` keeps the core honest.
+            out[wire] = wire === 'rational_fps' && Array.isArray(inner)
+                ? { numerator: inner[0], denominator: inner[1] }
+                : toWire(inner);
         }
         return out;
     }
@@ -1275,6 +1344,8 @@ export interface ShapeOptions extends NodeOptions {
     /** Fraction drawn, for a line that draws itself in. */
     progress?: number;
     blend?: 'normal' | 'add';
+    /** Surface material; shaded by the project key light in linear light. */
+    material?: MaterialInput;
     fadeIn?: number;
     fadeOut?: number;
 }

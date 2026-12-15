@@ -176,6 +176,9 @@ export type ItemBody =
           radius?: number;
           stroke?: number | null;
           opacity?: number;
+          blend?: 'normal' | 'add';
+          /** Surface material shaded by the project key light. */
+          material?: { roughness?: number; metallic?: number; emissive?: number; grain?: number; scale?: number };
           fadeIn?: number;
           fadeOut?: number;
       }
@@ -688,6 +691,12 @@ export interface Project {
     width: number;
     height: number;
     fps: number;
+    /** Exact rational frames per second `[numerator, denominator]` (NTSC: `[30000, 1001]`). */
+    rationalFps?: [number, number];
+    /** Whole-film compositing color space. */
+    compositing?: 'stored' | 'linear-srgb';
+    /** Project-level key light for material shading. */
+    light?: { azimuth?: number; elevation: number; intensity?: number } | null;
     durationFrames: number;
     scenes: Scene[];
     /** Reusable element definitions referenced by `instance` items. */

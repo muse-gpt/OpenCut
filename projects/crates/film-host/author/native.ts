@@ -5,6 +5,8 @@ export interface RenderResult {
     width: number;
     height: number;
     fps: number;
+    /** Exact video clock `[numerator, denominator]` the container was written with. */
+    timeBase: [number, number];
     seconds: number;
     out: string;
     bytes: number;

@@ -1003,6 +1003,7 @@ fn to_json(stats: &RenderStats) -> serde_json::Value {
         "width": stats.width,
         "height": stats.height,
         "fps": stats.fps,
+        "timeBase": stats.time_base,
         "seconds": stats.seconds,
         "out": stats.out,
         "bytes": stats.bytes,
