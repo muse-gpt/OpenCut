@@ -67,6 +67,30 @@ export type {
 } from './native.js';
 export type { RenderCheck } from './verify.js';
 export { verifyRender } from './verify.js';
+export {
+    PROJECT_SCHEMA,
+    SESSION_SCHEMA,
+    buildSession,
+    readManifest,
+    resolveProject,
+    sessionPath,
+    sessionRevision,
+    sourceDigest,
+    writeSession,
+} from './session.js';
+export type {
+    ProjectManifest,
+    ResolvedProject,
+    SessionAsset,
+    SessionBuild,
+    SessionCue,
+    SessionInput,
+    SessionPanel,
+    SessionProject,
+    SessionProduction,
+    SessionShot,
+    SessionSnapshot,
+} from './session.js';
 export type * from './types.js';
 export type { AudioAuditionRange, AudioAuditionRead, AudioAuditionSeekOptions, AudioAuditionSeekReport, AudioAuditionSelection, AudioAuditionSession, AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 

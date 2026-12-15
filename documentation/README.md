@@ -104,6 +104,26 @@ film.audio({
 - `RenderStats` reports the frame range, fonts actually loaded, a project hash and optional slots left empty.
 - `--from/--to` export an interval renumbered from zero; `--cancel-file` stops between frames and keeps the previous output.
 
+## 工程与审看会话
+
+- 工程是目录：可选 `opencut.project.json`、一个影片入口模块，以及入口读取的文件。描述文件（`open-cut.project/v0`）只声明入口，不是第二份工程：
+
+  ```json
+  {
+    "schema": "open-cut.project/v0",
+    "name": "Astra",
+    "entry": "film.ts",
+    "output": "dist",
+    "assets": "assets"
+  }
+  ```
+
+- 发现顺序：显式影片模块 → 目录内 `opencut.project.json` → 目录内唯一的 `film.ts`/`film.mts`/`film.mjs`/`film.js` → `project_entry_missing`；同时存在多个候选时报 `project_entry_ambiguous`。显式给出模块时以模块为准，既有的 `open-cut render films/x.ts` 不需要迁移。
+- `entry`/`output`/`assets` 必须是工程根内的相对路径；绝对路径和 `..` 逃逸按 `project_path_escape` 拒绝。
+- `open-cut session <目录|影片>` 生成 `open-cut.session/v0` 快照并写入 `<工程根>/.opencut/sessions/<revision>.json`：编译后的工程事实、生产册计数与按绝对帧解析的镜头/面板/cue、校验报告、任务计划、native 构建来源与宿主能力。
+- `revision` 由工程、生产册与素材摘要算出；素材按 id 排序参与哈希，声明顺序不改变同一作品的身份。`sourceDigest` 单独记录入口与描述文件，用来区分“源码改了但结果没变”。
+- 快照是缓存而不是真相：同一 revision 重写得到相同字节，删掉目录只丢缓存。`open-cut gui` 打开工程时先写快照，再把快照交给原生窗口。
+
 ## Quick start
 
 ```bash

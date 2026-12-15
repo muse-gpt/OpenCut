@@ -39,6 +39,9 @@ jobs:
       # Loading the addon and validating a production is the cross-platform
       # gate: the scene contract and the painter run on every host.
       - run: node projects/packages/open-cut/dist/cli.js validate projects/films/promotional/design-tokens.ts
+      # A review session is derived data: the same entry must resolve and build
+      # the same snapshot shape on every host, so it gates beside validation.
+      - run: node projects/packages/open-cut/dist/cli.js session projects/films/promotional/design-tokens.ts
       # MP4 encoding runs through Media Foundation, so the render/verify gate
       # is Windows-only until another encoder backend lands upstream.
       - if: matrix.os == 'windows-latest'

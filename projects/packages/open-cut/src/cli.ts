@@ -24,7 +24,8 @@
  *   open-cut preview <film.mjs|film.ts> --frame N --out file.png [--json]
  *   open-cut preview <film.mjs|film.ts> --at seconds --out file.png [--json]
  *   open-cut preview <film.mjs|film.ts> --from s --to s --out dir [--json]
- *   open-cut gui <film.mjs|film.ts> [--content-dir dir] [--range from:to] [--scale n] [--title text]
+ *   open-cut session <dir|film.mjs|film.ts> [--json]
+ *   open-cut gui <dir|film.mjs|film.ts> [--content-dir dir] [--range from:to] [--scale n] [--title text]
  *   open-cut build [--json]
  *   open-cut version
  *
@@ -40,9 +41,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveCompositor } from './film/compositor.js';
 import { Film, toWire } from './film/dsl.js';
+import type { ResolvedProject, SessionAsset, SessionSnapshot } from './film/session.js';
+import { buildSession, resolveProject, sourceDigest, writeSession } from './film/session.js';
 import { native } from './native.js';
 import { listeningPage } from './film/listening.js';
-import { nativeBuild, nativeVersion, inspectDelivery, verifyRender } from './index.js';
+import { capabilities, nativeBuild, nativeVersion, inspectDelivery, verifyRender } from './index.js';
 
 function fail(message: string, code: number): never {
     console.error(`open-cut: ${message}`);
@@ -224,11 +227,73 @@ function shotIndex(film: Film): { shots: ShotEntry[]; cues: CueEntry[] } {
     return { shots, cues };
 }
 
+/** Loads a film module with the contract every command shares. */
+async function importFilm(file: string): Promise<Film> {
+    const module = await import(pathToFileURL(file).href);
+    const film: unknown = module.default ?? module.film;
+    if (!(film instanceof Film)) {
+        fail('the film module must default-export a Film instance', 2);
+    }
+    return film;
+}
+
+/**
+ * Builds and stores the review snapshot for one resolved project.
+ *
+ * The snapshot is derived data: compiled project facts, the book, the
+ * validation report, the task plan, build provenance and host capabilities,
+ * keyed by the revision a review page or agent quotes. Writing it never
+ * touches the film sources.
+ */
+function sessionFor(
+    film: Film,
+    resolved: ResolvedProject,
+    preview?: SessionSnapshot['preview'],
+): { snapshot: SessionSnapshot; file: string; project: string } {
+    const project = JSON.stringify(toWire(film.toProject()));
+    const book = film.toProduction() as { assets?: SessionAsset[]; tasks?: unknown[]; delivery?: unknown[] };
+    const assetList = Array.isArray(book.assets)
+        ? book.assets.map((asset) => ({ id: asset.id, path: asset.path, digest: asset.digest }))
+        : [];
+    const { shots: shotList, cues: cueList } = shotIndex(film);
+    const snapshot = buildSession({
+        resolved,
+        project: {
+            width: film.width,
+            height: film.height,
+            fps: film.fps,
+            ...(film.rationalFps === undefined ? {} : { rationalFps: film.rationalFps }),
+            durationFrames: film.durationFrames,
+            scenes: film.scenes,
+            tracks: native.monitorTracks(project),
+            irDigest: `sha256:${createHash('sha256').update(project).digest('hex')}`,
+        },
+        production: {
+            shots: shotList.length,
+            panels: shotList.reduce((sum, shot) => sum + shot.panels.length, 0),
+            cues: cueList.length,
+            assets: assetList.length,
+            tasks: Array.isArray(book.tasks) ? book.tasks.length : 0,
+            delivery: Array.isArray(book.delivery) ? book.delivery.length : 0,
+            shotList,
+            cueList,
+            assetList,
+        },
+        report: film.validateProduction(),
+        plan: film.planTasks(),
+        build: nativeBuild(),
+        capabilities: capabilities(),
+        sourceDigest: sourceDigest(resolved.entry, resolved.manifest),
+        ...(preview === undefined ? {} : { preview }),
+    });
+    return { snapshot, file: writeSession(resolved.root, snapshot), project };
+}
+
 const args = process.argv.slice(2);
 const command = args[0];
 
 if (command === 'version' || command === undefined) {
-    console.log(command === undefined ? 'usage: open-cut render <film> [--out file.mp4] | open-cut verify <film> --out file.mp4 | open-cut validate <film> | open-cut plan <film> | open-cut storyboard <film> --out dir | open-cut preview <film> --frame N --out file.png | open-cut build | open-cut version' : nativeVersion());
+    console.log(command === undefined ? 'usage: open-cut render <film> [--out file.mp4] | open-cut verify <film> --out file.mp4 | open-cut validate <film> | open-cut plan <film> | open-cut session <dir|film> | open-cut gui <dir|film> | open-cut storyboard <film> --out dir | open-cut preview <film> --frame N --out file.png | open-cut build | open-cut version' : nativeVersion());
     process.exit(command === undefined ? 2 : 0);
 }
 
@@ -248,23 +313,67 @@ if (command === 'listen') {
     process.exit(0);
 }
 
+if (command === 'session') {
+    const input = args[1] ?? '.';
+    const project = (() => {
+        try {
+            return resolveProject(input);
+        }
+        catch (error) {
+            fail(error instanceof Error ? error.message : String(error), 2);
+        }
+    })();
+    const film = await importFilm(project.entry);
+    let built: ReturnType<typeof sessionFor>;
+    try {
+        built = sessionFor(film, project);
+    }
+    catch (error) {
+        fail(error instanceof Error ? error.message : String(error), 1);
+    }
+    const { snapshot, file } = built;
+    const ok = snapshot.report.ok && snapshot.plan.problems.length === 0;
+    if (args.includes('--json')) {
+        console.log(JSON.stringify({ ok, path: file, session: snapshot }, null, 2));
+        process.exit(ok ? 0 : 1);
+    }
+    console.log(
+        `session ${snapshot.name} [${snapshot.revision}] ${snapshot.project.width}x${snapshot.project.height}@${snapshot.project.fps} ${snapshot.project.durationFrames}f`,
+    );
+    console.log(`  root ${snapshot.root} · entry ${snapshot.entry} · source ${snapshot.sourceDigest}`);
+    console.log(
+        `  ${snapshot.production.shots} shots, ${snapshot.production.panels} panels, ${snapshot.production.cues} cues, ${snapshot.production.assets} assets`,
+    );
+    console.log(
+        `  report ${snapshot.report.ok ? 'ok' : `FAIL (${snapshot.report.problems.length})`} · plan ${snapshot.plan.run.length} to run, ${snapshot.plan.fresh.length} fresh`,
+    );
+    for (const problem of [...snapshot.report.problems, ...snapshot.plan.problems]) {
+        console.log(`  FAIL ${problem}`);
+    }
+    console.log(`  ${file}`);
+    process.exit(ok ? 0 : 1);
+}
+
 if (command === 'gui') {
     const script = args[1];
     if (!script) {
-        fail('gui requires a film script path', 2);
+        fail('gui requires a project directory or film script path', 2);
     }
-    const entry = path.resolve(script);
+    const project = (() => {
+        try {
+            return resolveProject(script);
+        }
+        catch (error) {
+            fail(error instanceof Error ? error.message : String(error), 2);
+        }
+    })();
     const contentDir = resolveGuiContentDir(flag(args, '--content-dir'));
     const scaleArg = flag(args, '--scale');
     const scale = scaleArg === undefined ? 0.5 : Number(scaleArg);
     if (!(scale >= 0.1 && scale <= 1)) {
         fail(`--scale must be between 0.1 and 1, got ${scaleArg}`, 2);
     }
-    const module = await import(pathToFileURL(entry).href);
-    const film: unknown = module.default ?? module.film;
-    if (!(film instanceof Film)) {
-        fail('the film module must default-export a Film instance', 2);
-    }
+    const film = await importFilm(project.entry);
     const rangeArg = flag(args, '--range');
     let autoPreview: { startFrame: number; endFrame: number } | null = null;
     if (rangeArg !== undefined) {
@@ -279,43 +388,22 @@ if (command === 'gui') {
         }
         autoPreview = { startFrame, endFrame };
     }
-    const projectJson = JSON.stringify(toWire(film.toProject()));
-    const revision = createHash('sha256').update(projectJson).digest('hex').slice(0, 12);
-    const book = film.toProduction() as { shots?: unknown[]; cues?: unknown[]; assets?: unknown[] };
-    const { shots: shotList, cues: cueList } = shotIndex(film);
-    const session = {
-        schema: 'open-cut.session/v0',
-        name: path.basename(entry, path.extname(entry)),
-        root: path.dirname(entry),
-        entry: path.basename(entry),
-        revision,
-        build: nativeBuild(),
-        project: {
-            width: film.width,
-            height: film.height,
-            fps: film.fps,
-            durationFrames: film.durationFrames,
-            scenes: film.scenes,
-            tracks: native.monitorTracks(projectJson),
-        },
-        production: {
-            shots: shotList.length,
-            panels: shotList.reduce<number>((sum, shot) => sum + shot.panels.length, 0),
-            cues: cueList.length,
-            assets: Array.isArray(book.assets) ? book.assets.length : 0,
-            shotList,
-            cueList,
-        },
-        preview: { scale, autoPreview },
-    };
-    const title = flag(args, '--title') ?? `OpenCut — ${session.name}`;
+    let built: ReturnType<typeof sessionFor>;
+    try {
+        built = sessionFor(film, project, { scale, autoPreview });
+    }
+    catch (error) {
+        fail(error instanceof Error ? error.message : String(error), 1);
+    }
+    const { snapshot, file } = built;
+    const title = flag(args, '--title') ?? `OpenCut — ${snapshot.name}`;
     try {
         const opened = native.openGui({
             contentDir,
-            cacheDir: path.join(path.dirname(entry), '.cache', 'opencut'),
+            cacheDir: path.join(project.root, '.cache', 'opencut'),
             title,
-            project: projectJson,
-            session: JSON.stringify(session),
+            project: built.project,
+            session: JSON.stringify(snapshot),
         });
         if (!opened.opened) {
             fail(`GUI is already open (${opened.reason ?? 'unknown'})`, 1);
@@ -324,7 +412,8 @@ if (command === 'gui') {
     catch (error) {
         fail(error instanceof Error ? error.message : String(error), 1);
     }
-    console.log(`open-cut: gui ${session.name} [${revision}] ${film.width}x${film.height}@${film.fps} ${film.durationFrames}f`);
+    console.log(`open-cut: gui ${snapshot.name} [${snapshot.revision}] ${film.width}x${film.height}@${film.fps} ${film.durationFrames}f`);
+    console.log(`open-cut: session ${file}`);
     console.log(`open-cut: review ${contentDir}`);
     // `pumpEvents` must run on this thread: it owns the window message loop.
     const timer = setInterval(() => {

@@ -1,0 +1,7 @@
+{
+    "schema": "open-cut.project/v0",
+    "name": "Session Fixture",
+    "entry": "film.mjs",
+    "output": "dist",
+    "assets": "assets"
+}
