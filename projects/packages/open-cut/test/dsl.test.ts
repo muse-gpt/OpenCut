@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Film, bands, counter, grain, image, instance, layer, matte, morph, shape, text, video } from '../dist/index.js';
+import { Film, bands, card, counter, grain, image, instance, layer, matte, morph, shape, text, video } from '../dist/index.js';
 import { toWire } from '../dist/film/dsl.js';
 import { native } from '../dist/native.js';
 
@@ -226,6 +226,31 @@ test('an instance override changes one placement and leaves the definition alone
         assert.throws(() => makeFilm([{ node: 'ghost', hidden: true }]).preview(0, out), /does not declare/);
         assert.throws(() => makeFilm([{ node: 'plate', content: 'B' }]).preview(0, out), /not a text node/);
         assert.throws(() => makeFilm([{ node: 'plate', color: '$accent' }]).preview(0, out), /unreadable colour/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('an instance can recolour a card accent without touching the definition', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-accent-'));
+    const out = join(dir, 'frame.png');
+    const box = { x: 0.5, y: 0.5, w: 1, h: 1, fadeIn: 0, fadeOut: 0 };
+    const makeFilm = (color?: string) => new Film({ width: 96, height: 64, fps: 24 })
+        .component('panel', [card({ ...box, id: 'edge', at: 0, dur: 1, x: 0.5, y: 0.5, w: 0.8, h: 0.6, title: 'T' })])
+        .scene({
+            duration: 1,
+            background: { kind: 'solid', color: '#000000' },
+            items: [instance({ ...box, component: 'panel', overrides: color ? [{ node: 'edge', color }] : undefined })],
+        });
+    try {
+        const plain = makeFilm();
+        const green = makeFilm('#00ff00');
+        assert.deepEqual(green.toProject().scenes[0].items[0].overrides, [{ node: 'edge', color: '#00ff00' }]);
+        const frame = (film: Film) => {
+            film.preview(0, out);
+            return readFileSync(out);
+        };
+        assert.notDeepEqual(frame(green), frame(plain), 'the optional accent slot must reach the painter');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
