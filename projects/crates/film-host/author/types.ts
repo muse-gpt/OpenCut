@@ -558,6 +558,23 @@ export interface AudioSpec {
             /** Send the balanced stem before fader gain and ducking. */
             preFader?: boolean;
             duck?: [key: string, depthDb: number];
+            /** Target bus name; defaults to `master`. */
+            bus?: string;
+            /** Two shelf gains in dB (low shelf 220 Hz, high shelf 4 kHz), within ±24. */
+            eq?: [lowShelfDb: number, highShelfDb: number];
+            /** Delay compensation in milliseconds, aligning close-mic and parallel paths. */
+            delayMs?: number;
+        }>;
+        /** Intermediate buses, each optionally with its own room return. */
+        buses?: Array<{
+            name: string;
+            /** Parent bus; `master` is the root. */
+            parent?: string;
+            gain?: number;
+            /** This bus's own room send. */
+            send?: number;
+            size?: number;
+            tail?: number;
         }>;
     };
     bgm?: BgmSpec | null;

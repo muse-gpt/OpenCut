@@ -25,6 +25,25 @@ test('the film carries an exact rational clock, compositing space and key light'
     assert.throws(() => new Film({ fps: 30, rationalFps: [30000, 0] }), RangeError);
 });
 
+test('the shared mix authoring surface carries shelf EQ, delay compensation and independent bus returns', () => {
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.scene({ duration: 0.5, items: [] });
+    film.audio({
+        notes: [{ at: 0, instrument: 'kick', note: 36 }],
+        mix: {
+            size: 0.5,
+            tail: 1.2,
+            buses: [{ name: 'drums', parent: 'master', gain: 1, send: 0.4, size: 0.6, tail: 1.1 }],
+            tracks: [{ track: 'lead', bus: 'drums', eq: [2.5, -1.5], delayMs: 12, send: 0.3 }],
+        },
+    });
+    const mix = film.toProject().audio!.mix!;
+    assert.deepEqual(mix.buses![0].name, 'drums');
+    assert.deepEqual(mix.tracks[0].eq, [2.5, -1.5]);
+    assert.equal(mix.tracks[0].delayMs, 12);
+    assert.equal(mix.tracks[0].bus, 'drums');
+});
+
 test('the project clock keeps component content in sync on both sides of a crossfade', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-project-clock-'));
     const out = join(dir, 'frame.png');
