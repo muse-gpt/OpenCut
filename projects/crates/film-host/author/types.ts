@@ -297,6 +297,27 @@ export type ItemBody =
           fadeOut?: number;
       }
     | {
+          kind: 'morph';
+          at: number;
+          dur: number;
+          /** Starting outline in normalized frame coordinates. */
+          from: Array<[number, number]>;
+          /** Target outline; its point count may differ from `from`. */
+          to: Array<[number, number]>;
+          smooth?: boolean;
+          closed?: boolean;
+          fill?: string | null;
+          color: string;
+          stroke?: number | null;
+          /** Morph amount 0..1; animate it to move between the outlines. */
+          progress?: number;
+          rotate?: number;
+          scale?: number;
+          blend?: 'normal' | 'add';
+          fadeIn?: number;
+          fadeOut?: number;
+      }
+    | {
           kind: 'layer';
           at: number;
           dur: number;

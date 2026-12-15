@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Film, bands, counter, grain, image, instance, layer, matte, shape, text, video } from '../dist/index.js';
+import { Film, bands, counter, grain, image, instance, layer, matte, morph, shape, text, video } from '../dist/index.js';
 import { toWire } from '../dist/film/dsl.js';
 import { native } from '../dist/native.js';
 
@@ -417,4 +417,36 @@ test('post adjustments are complete and grade mix defaults to one', () => {
     const grade = film.toProject().post.grade;
     assert.equal(grade?.mix, 1);
     assert.deepEqual(grade?.adjustments, { exposure: 0, brightness: 0, contrast: 0.2, saturation: 0, temperature: 0, blur: 0 });
+});
+
+test('a morph outline interpolates between two point sets and refuses a one-point side', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-morph-'));
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.scene({
+        duration: 4,
+        items: [morph({
+            at: 0, dur: 4, closed: true, fill: '#ff0000', color: '#ffffff', stroke: 0,
+            from: [[0.2, 0.3], [0.8, 0.3], [0.8, 0.7]],
+            to: [[0.2, 0.3], [0.8, 0.3], [0.8, 0.7], [0.2, 0.7]],
+            anim: { progress: [{ at: 0, value: 0 }, { at: 3 / 24, value: 1 }] },
+        })],
+    });
+    try {
+        const item = film.toProject().scenes[0].items[0] as unknown as Record<string, any>;
+        assert.equal(item.kind, 'morph');
+        assert.equal(item.from.length, 3);
+        assert.equal(item.to.length, 4);
+        const wire = toWire(film.toProject()) as any;
+        assert.deepEqual(wire.scenes[0].items[0].from, [[0.2, 0.3], [0.8, 0.3], [0.8, 0.7]]);
+        const first = join(dir, 'first.png');
+        const last = join(dir, 'last.png');
+        film.preview(1, first);
+        film.preview(3, last);
+        assert.notDeepEqual(readFileSync(last), readFileSync(first), 'the outline must change between the two keys');
+        const broken = new Film({ width: 64, height: 64, fps: 24 });
+        broken.scene({ duration: 1, items: [morph({ at: 0, dur: 1, from: [[0.2, 0.3]], to: [[0.5, 0.5], [0.8, 0.8]] })] });
+        assert.throws(() => broken.preview(1, join(dir, 'broken.png')), /morph/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });

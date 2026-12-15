@@ -1554,6 +1554,39 @@ export function path(options: PathOptions): ItemInput {
 }
 
 /**
+ * Morph one outline into another. Both sides are resampled by arc length to a
+ * common point count, so a triangle can become a square without the author
+ * padding either side; animate `progress` to drive the change.
+ */
+export interface MorphOptions extends NodeOptions {
+    at?: number;
+    dur?: number;
+    /** Starting outline in normalized frame coordinates. */
+    from: Array<[number, number]>;
+    /** Target outline; its point count may differ from `from`. */
+    to: Array<[number, number]>;
+    smooth?: boolean;
+    closed?: boolean;
+    fill?: string;
+    /** Stroke color. */
+    color?: string;
+    stroke?: number;
+    /** Morph amount 0..1; `0` is `from`, `1` is `to`. */
+    progress?: number;
+    /** Degrees, around the outline centroid. */
+    rotate?: number;
+    scale?: number;
+    blend?: 'normal' | 'add';
+    fadeIn?: number;
+    fadeOut?: number;
+}
+
+/** Morph between two outlines; the shape itself is the animation. */
+export function morph(options: MorphOptions): ItemInput {
+    return { kind: 'morph', color: '#7aa2ff', stroke: 3, progress: 0, scale: 1, rotate: 0, dur: options.dur ?? 4, ...options } as ItemInput;
+}
+
+/**
  * A group whose opacity follows the camera zoom. Two layers with overlapping
  * zoom windows cross-fade instead of cutting, which is what lets a single
  * continuous camera move carry the film from one idea to the next.
