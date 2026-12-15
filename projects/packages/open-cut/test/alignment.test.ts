@@ -82,3 +82,23 @@ test('a rational time base puts measured cues on the exact frame', () => {
     const cues = film.cuesFromWords([{ text: '先看', startMs: 0, endMs: 1001 }], { minFrames: 1 });
     assert.deepEqual(cues[0]!.range, [0, 30], '1001 ms at 30000/1001 is exactly 30 frames');
 });
+
+test('an exported English cue breaks between words, not inside them', () => {
+    const film = new Film({ width: 320, height: 180, fps: 24 });
+    film.scene({ id: 's1', duration: 5, items: [] });
+    film.production({
+        shots: [{ id: 'shot', scene: 's1' }],
+        cues: [{
+            id: 'c1',
+            shot: 'shot',
+            range: [0, 120],
+            text: 'A careful exploration of basins',
+            timing: { kind: 'estimated' },
+        }],
+    });
+    const result = film.subtitles('srt', { maxChars: 12, maxLines: 3 });
+    assert.ok(
+        result.text.includes('A careful\nexploration\nof basins'),
+        `words must stay whole, got\n${result.text}`,
+    );
+});
