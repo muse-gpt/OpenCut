@@ -1,4 +1,4 @@
-export { Film, anim, bands, callout, card, chart, code, colorToken, counter, footnote, glow, grain, image, instance, layer, path, progress, projectAccents, shape, text, video } from './dsl.js';
+export { Film, anim, bands, callout, card, chart, code, colorToken, counter, footnote, glow, grain, image, instance, layer, matte, path, progress, projectAccents, shape, text, video } from './dsl.js';
 export type {
     AssetInput,
     AssetKind,

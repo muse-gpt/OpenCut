@@ -308,6 +308,17 @@ export type ItemBody =
           items: Item[];
       }
     | {
+          kind: 'matte';
+          at: number;
+          dur: number;
+          /** Content painted into the isolated group. */
+          items: Item[];
+          /** Local alpha matte, painted separately in the same time and space. */
+          matte: Item;
+          /** Keep what the matte excludes instead of what it covers. */
+          inverted?: boolean;
+      }
+    | {
           kind: 'glow';
           at: number;
           dur: number;

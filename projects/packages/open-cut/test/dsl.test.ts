@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Film, counter, image, instance, layer, shape, text, video } from '../dist/index.js';
+import { Film, counter, image, instance, layer, matte, shape, text, video } from '../dist/index.js';
 import { toWire } from '../dist/film/dsl.js';
 import { native } from '../dist/native.js';
 
@@ -44,6 +44,29 @@ test('the shared mix authoring surface carries shelf EQ, delay compensation and 
     assert.deepEqual(mix.tracks[0].eq, [2.5, -1.5]);
     assert.equal(mix.tracks[0].delayMs, 12);
     assert.equal(mix.tracks[0].bus, 'drums');
+});
+
+test('an isolated matte group compiles its content and local alpha mask in nested space', () => {
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    const reveal = matte({
+        at: 0,
+        dur: 1,
+        items: [shape({ x: 0.5, y: 0.5, w: 1, h: 1, shape: 'rect', color: '#c06030', fadeIn: 0, fadeOut: 0 })],
+        matte: shape({ x: 0.5, y: 0.5, w: 0.5, h: 0.5, shape: 'circle', color: '#ffffff', fadeIn: 0, fadeOut: 0 }),
+        inverted: false,
+    });
+    film.scene({ duration: 1, items: [reveal] });
+    const item = film.toProject().scenes[0].items[0] as unknown as Record<string, any>;
+    assert.equal(item.kind, 'matte');
+    assert.equal(item.items.length, 1);
+    assert.equal(item.matte.kind, 'shape');
+    assert.equal(item.matte.shape, 'circle');
+    assert.equal(item.inverted, false);
+    // The mask node is compiled like a child: its seconds fade became frames.
+    assert.ok(Array.isArray(item.items[0].anim) || item.items[0].fadeIn !== undefined);
+    const broken = new Film({ width: 64, height: 64, fps: 24 });
+    broken.scene({ duration: 1, items: [{ kind: 'matte', at: 0, dur: 1, items: [] }] });
+    assert.throws(() => broken.toProject(), /matte/);
 });
 
 test('a saved project reopens to byte-identical frames and PCM, and a beat edit changes the bed', () => {

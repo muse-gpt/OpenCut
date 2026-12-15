@@ -225,6 +225,18 @@ function compileItem(item: ItemInput, fps: number, sceneSeconds: number, depth =
         const children = item['items'] as ItemInput[];
         out['items'] = children.map((child) => compileItem(child, fps, sceneSeconds, depth + 1));
     }
+    // A matte group compiles its content and its local alpha matte in the same
+    // nested space; the matte node is a single item, not a list.
+    if (item.kind === 'matte') {
+        if (Array.isArray(item['items'])) {
+            out['items'] = (item['items'] as ItemInput[]).map((child) => compileItem(child, fps, sceneSeconds, depth + 1));
+        }
+        const mask = item['matte'] as ItemInput | undefined;
+        if (mask === undefined) {
+            throw new Error(`item \`${String(item.id ?? 'matte')}\`: a matte group needs a matte node`);
+        }
+        out['matte'] = compileItem(mask, fps, sceneSeconds, depth + 1);
+    }
     return out as unknown as Item;
 }
 
@@ -1543,6 +1555,22 @@ export interface LayerOptions extends NodeOptions {
 
 export function layer(options: LayerOptions): ItemInput {
     return { kind: 'layer', edge: 0.12, dur: options.dur ?? 999, ...options } as ItemInput;
+}
+
+/** An isolated group whose coverage is multiplied by a local alpha matte.
+ *  The `matte` node is painted separately from `items` in the same local time
+ *  and space, so one shape can reveal, hide (`inverted`), or window another —
+ *  the mask primitive behind reveals, irises and soft-edged composites. */
+export interface MatteOptions extends NodeOptions {
+    at?: number;
+    dur?: number;
+    items: ItemInput[];
+    matte: ItemInput;
+    inverted?: boolean;
+}
+
+export function matte(options: MatteOptions): ItemInput {
+    return { kind: 'matte', dur: options.dur ?? 999, ...options } as ItemInput;
 }
 
 /** Soft additive light. A disc with a hard edge reads as a sticker, this reads
