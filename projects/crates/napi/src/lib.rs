@@ -330,8 +330,76 @@ fn is_gui_open(ctx: CallContext) -> Result<JsValue> {
     ctx.env().boolean(is_gui_alive())
 }
 
+/// What this host can actually do: build provenance, codecs, GPU, GUI and
+/// fonts.
+///
+/// This is the single probe a host or workbench needs before offering a
+/// control: a `false` here means the matching entry point will refuse, not
+/// that it will silently produce an empty artifact. The feature list names
+/// authoring surfaces this binary carries; it is compile-time truth, not a
+/// promise about a particular project.
+#[function(js_name = "capabilities")]
+fn capabilities(ctx: CallContext) -> Result<JsValue> {
+    let codec = media::codec::Capabilities::of_current_platform();
+    let gpu = media::gpu::probe_gpu();
+    json_to_js(
+        ctx.env(),
+        &json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "sourceRev": env!("OPEN_CUT_SOURCE_REV"),
+            "mediaRev": env!("OPEN_CUT_MEDIA_REV"),
+            "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "platform": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "codec": {
+                "imageDecode": codec.image_decode,
+                "videoDecode": codec.video_decode,
+                "audioDecode": codec.audio_decode,
+                "h264Encode": codec.h264_encode,
+                "aacEncode": codec.aac_encode,
+                "portableEncode": codec.portable_encode,
+            },
+            "gpu": {
+                "status": match gpu.status {
+                    media::gpu::GpuStatus::Available => "available",
+                    media::gpu::GpuStatus::Unavailable => "unavailable",
+                    media::gpu::GpuStatus::Disabled => "disabled",
+                },
+                "preferred": match gpu.preferred {
+                    media::gpu::CompositorKind::Gpu => "gpu",
+                    media::gpu::CompositorKind::Cpu => "cpu",
+                },
+                "adapterName": gpu.adapter_name,
+                "backend": gpu.backend,
+            },
+            "gui": cfg!(windows),
+            "fonts": "system",
+            "features": {
+                "production": true,
+                "subtitles": true,
+                "storyboard": true,
+                "timeline": true,
+                "audioAudition": true,
+                "previewRange": true,
+                "deliveryInspect": true,
+                "archive": true,
+            },
+        }),
+    )
+}
+
 fn is_gui_alive() -> bool {
     GUI_HOST.with(|slot| slot.borrow_mut().as_mut().is_some_and(|host| host.is_alive()))
 }
 
-film_host::register_film_module![version, build, gpu_status, gpu_shader_bundles, open_gui, pump_events, close_gui, is_gui_open];
+film_host::register_film_module![
+    version,
+    build,
+    gpu_status,
+    gpu_shader_bundles,
+    capabilities,
+    open_gui,
+    pump_events,
+    close_gui,
+    is_gui_open
+];

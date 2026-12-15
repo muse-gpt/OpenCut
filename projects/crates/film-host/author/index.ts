@@ -37,11 +37,14 @@ export type {
     AssetDigest,
     AssetFingerprint,
     AudioLevel,
+    CodecCapabilities,
     CoverCandidate,
     CueRevision,
     DeliveryAudio,
     DeliveryReport,
     FrameLookup,
+    GpuCapability,
+    HostCapabilities,
     PreviewRangeOptions,
     PreviewResult,
     ProductionCounts,
@@ -68,7 +71,7 @@ export type * from './types.js';
 export type { AudioAuditionRange, AudioAuditionRead, AudioAuditionSeekOptions, AudioAuditionSeekReport, AudioAuditionSelection, AudioAuditionSession, AudioPreview, AudioSelection, MonitorTrack } from './audition.js';
 
 import { native } from '../native.js';
-import type { ArchiveReport, AssetDigest, DeliveryReport } from './native.js';
+import type { ArchiveReport, AssetDigest, DeliveryReport, HostCapabilities } from './native.js';
 
 /** Digest of one file, computed with the function render reports quote.
  *
@@ -76,6 +79,17 @@ import type { ArchiveReport, AssetDigest, DeliveryReport } from './native.js';
  *  with a render report without translating between hashes. */
 export function assetDigest(path: string): AssetDigest {
     return native.assetDigest({ path });
+}
+
+/**
+ * Probes the native host once: build provenance, codec abilities, GPU state,
+ * GUI availability and the font strategy.
+ *
+ * A host or workbench should disable a control when the matching fact is
+ * `false` instead of discovering the failure mid-render.
+ */
+export function capabilities(): HostCapabilities {
+    return native.capabilities();
 }
 
 /**

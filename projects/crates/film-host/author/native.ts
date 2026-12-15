@@ -345,7 +345,52 @@ export interface FrameLookup {
 
 export type AudioRenderOptions = Pick<RenderOptions, 'startFrame' | 'endFrame' | 'cancelFile' | 'limiterCeilingDb' | 'loudnessTargetLufs'>;
 
+/** Codec abilities of the current host. */
+export interface CodecCapabilities {
+    imageDecode: boolean;
+    videoDecode: boolean;
+    audioDecode: boolean;
+    /** H.264 through a system codec (Media Foundation or VideoToolbox). */
+    h264Encode: boolean;
+    aacEncode: boolean;
+    /** The portable MP4 muxer: MJPEG video with PCM16 audio, always present. */
+    portableEncode: boolean;
+}
+
+/** GPU compositor state as probed at call time. */
+export interface GpuCapability {
+    status: 'available' | 'unavailable' | 'disabled';
+    preferred: 'gpu' | 'cpu';
+    adapterName: string;
+    backend: string;
+}
+
+/**
+ * Honest host facts: build provenance, codecs, GPU, GUI and font strategy.
+ *
+ * A `false` codec or an unavailable GPU means the matching entry point will
+ * refuse, not that it will write an empty artifact.
+ */
+export interface HostCapabilities {
+    version: string;
+    sourceRev: string;
+    mediaRev: string;
+    profile: string;
+    platform: string;
+    arch: string;
+    codec: CodecCapabilities;
+    gpu: GpuCapability;
+    /** Whether this build can open the WebView workbench. */
+    gui: boolean;
+    /** Font strategy: this host discovers system faces itself. */
+    fonts: string;
+    /** Authoring surfaces compiled into this binary. */
+    features: Record<string, boolean>;
+}
+
 export interface FilmBinding {
+    /** What this native build can actually do, probed once per call. */
+    capabilities(): HostCapabilities;
     projectNarration(input: string): {
         words: Array<[number, number]>;
         segments: Array<{ at: number; offset: number; duration: number | null }>;
