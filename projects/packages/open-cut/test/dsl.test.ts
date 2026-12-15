@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Film, counter, image, instance, layer, shape, text, video } from '../dist/index.js';
+import { toWire } from '../dist/film/dsl.js';
+import { native } from '../dist/native.js';
 
 const pan = { x: [{ at: 0, value: 0.1 }, { at: 1, value: 0.9 }] };
 
@@ -42,6 +44,36 @@ test('the shared mix authoring surface carries shelf EQ, delay compensation and 
     assert.deepEqual(mix.tracks[0].eq, [2.5, -1.5]);
     assert.equal(mix.tracks[0].delayMs, 12);
     assert.equal(mix.tracks[0].bus, 'drums');
+});
+
+test('a saved project reopens to byte-identical frames and PCM, and a beat edit changes the bed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-reopen-'));
+    const build = () => {
+        const film = new Film({ width: 96, height: 64, fps: 24 });
+        film.scene({ duration: 1, items: [shape({ x: 0.3, y: 0.5, w: 0.4, h: 0.4, shape: 'circle', color: '#3060c0' })] });
+        film.scene({ duration: 1, items: [] });
+        film.audio({ notes: [{ at: 0.2, instrument: 'kick', note: 36 }], sfx: [{ at: 0.5, kind: 'tick' }] });
+        return film;
+    };
+    try {
+        const wire = JSON.stringify(toWire(build().toProject()));
+        // Round-trip the compiled IR through disk text, as a reopened project.
+        const reopened = JSON.stringify(JSON.parse(Buffer.from(wire).toString('utf8')));
+        for (const [tag, project] of [['orig', wire], ['reopen', reopened]] as const) {
+            for (const frame of [0, 12, 23]) native.previewFrame({ project, frame, out: join(dir, `${tag}-${frame}.png`) });
+            native.renderAudio({ project, out: join(dir, `${tag}.wav`) });
+        }
+        for (const frame of [0, 12, 23]) {
+            assert.deepEqual(readFileSync(join(dir, `reopen-${frame}.png`)), readFileSync(join(dir, `orig-${frame}.png`)), `frame ${frame} drifted`);
+        }
+        assert.deepEqual(readFileSync(join(dir, 'reopen.wav')), readFileSync(join(dir, 'orig.wav')), 'PCM drifted on reopen');
+        const edited = build();
+        edited.audio({ notes: [{ at: 0.6, instrument: 'kick', note: 36 }], sfx: [{ at: 0.5, kind: 'tick' }] });
+        native.renderAudio({ project: JSON.stringify(toWire(edited.toProject())), out: join(dir, 'edit.wav') });
+        assert.notDeepEqual(readFileSync(join(dir, 'edit.wav')), readFileSync(join(dir, 'reopen.wav')), 'a beat edit must change the reopened bed');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test('the project clock keeps component content in sync on both sides of a crossfade', () => {
