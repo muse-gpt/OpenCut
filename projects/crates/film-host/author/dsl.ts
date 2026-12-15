@@ -1722,6 +1722,8 @@ export function instance(options: {
     fadeIn?: number;
     fadeOut?: number;
     required?: boolean;
+    /** Per-placement changes to nodes of the referenced component. */
+    overrides?: Array<{ node: string; content?: string; hidden?: boolean }>;
 } & NodeOptions): ItemInput {
     return { kind: 'instance', w: 0.4, h: 0.4, fit: 'contain', opacity: 1, dur: options.dur ?? 4, ...options } as ItemInput;
 }

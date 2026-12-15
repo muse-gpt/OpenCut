@@ -193,6 +193,40 @@ test('the project clock keeps component content in sync on both sides of a cross
     }
 });
 
+test('an instance override changes one placement and leaves the definition alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cut-override-'));
+    const out = join(dir, 'frame.png');
+    const box = { x: 0.5, y: 0.5, w: 1, h: 1, fadeIn: 0, fadeOut: 0 };
+    const makeFilm = (overrides?: Array<{ node: string; content?: string; hidden?: boolean }>) => new Film({ width: 64, height: 64, fps: 24 })
+        .component('chip', [
+            shape({ ...box, id: 'plate', shape: 'rect', color: '#ff0000', at: 0, dur: 1 }),
+            text({ ...box, id: 'tag', content: 'A', size: 0.3, color: '#ffffff', at: 0, dur: 1 }),
+        ])
+        .scene({
+            duration: 1,
+            background: { kind: 'solid', color: '#000000' },
+            items: [instance({ ...box, component: 'chip', overrides })],
+        });
+    try {
+        const plain = makeFilm();
+        const hidden = makeFilm([{ node: 'plate', hidden: true }]);
+        const retitled = makeFilm([{ node: 'tag', content: 'B' }]);
+        assert.deepEqual(plain.toProject().scenes[0].items[0].overrides, undefined, 'no override is not an empty list on the wire');
+        assert.deepEqual(hidden.toProject().scenes[0].items[0].overrides, [{ node: 'plate', hidden: true }]);
+        assert.deepEqual(retitled.toProject().scenes[0].items[0].overrides, [{ node: 'tag', content: 'B' }]);
+        const frame = (film: Film) => {
+            film.preview(0, out);
+            return readFileSync(out);
+        };
+        assert.notDeepEqual(frame(hidden), frame(plain), 'hiding the plate must change the frame');
+        assert.notDeepEqual(frame(retitled), frame(plain), 'rewriting the tag must change the frame');
+        assert.throws(() => makeFilm([{ node: 'ghost', hidden: true }]).preview(0, out), /does not declare/);
+        assert.throws(() => makeFilm([{ node: 'plate', content: 'B' }]).preview(0, out), /not a text node/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('held drawings share rounded boundaries and cut without a fade or a trailing frame', () => {
     const film = new Film({ fps: 24 });
     const items = film.cels({ at: 0.11, dur: 0.21, hold: 2 }, ({ progress }) => [

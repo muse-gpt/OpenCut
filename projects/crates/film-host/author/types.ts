@@ -398,6 +398,8 @@ export type ItemBody =
           fadeIn?: number;
           fadeOut?: number;
           required?: boolean;
+          /** Per-placement changes to nodes of the referenced component. */
+          overrides?: InstanceOverride[];
       };
 
 /** One bar series of a chart item. */
@@ -425,6 +427,16 @@ export interface YTick {
 export interface Component {
     id: string;
     items: Item[];
+}
+
+/** One change an instance makes to a node of its component. */
+export interface InstanceOverride {
+    /** Node id declared by the component. */
+    node: string;
+    /** Replacement text for a `text` node. */
+    content?: string;
+    /** Hide the node in this placement only. */
+    hidden?: boolean;
 }
 
 export interface TextSpan {
