@@ -481,6 +481,9 @@ export interface SfxSpec extends AudioRoute {
     path?: Array<{ at: number; pan: number; distance: number }>;
     /** Stylus-only gains (0–1). Omitted components are at unity. */
     layers?: { contact?: number; rebound?: number; surface?: number };
+    /** Room the source stands in. Omitted keeps the legacy direct-plus-fixed
+     *  reflection waveform; declared, early reflections follow the geometry. */
+    room?: { size?: number; damp?: number };
     /** Performed start in seconds. May precede the first frame. */
     onset?: number;
     at: number;

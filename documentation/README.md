@@ -97,6 +97,7 @@ film.audio({
 - Grooves: `four-on-floor`, `breakbeat`, `trap`, `rock`, `half-time`, `bossa`, `lofi`, `dnb` — or `tracks` with 16 step velocities per bar.
 - A song uses five vowels (`a e i o u`), onset classes (`s t n r w y f`), pitch in Hz and duration in beats; the same song and `seed` render byte-identically.
 - `kind` and `preset` are mutually exclusive; unknown names and out-of-range parameters are explicit errors, never silent substitutions.
+- `sfx({ room: { size, damp } })` 把声源放进一个有尺度与吸收的房间：三条早期反射按镜像行程差延时，房间越大越晚、声源越远越贴近直达声，吸收越高反射越轻越暗。不声明 `room` 时波形与旧版逐字节一致。
 
 ## 实测词界的字幕与卡拉 OK
 
