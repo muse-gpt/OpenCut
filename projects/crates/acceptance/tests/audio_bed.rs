@@ -25,6 +25,7 @@ fn plan(sfx: Vec<SfxPlacement>) -> AudioPlan {
         sfx,
         voice: Vec::new(),
         notes: Vec::new(),
+        phrases: Vec::new(),
         patterns: Vec::new(),
         clips: Vec::new(),
     }
