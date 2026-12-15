@@ -40,6 +40,7 @@ import type {
     LineSeries,
     NoteInput,
     PatternInput,
+    PhraseInput,
     PostSpec,
     Project,
     SfxInput,
@@ -517,10 +518,11 @@ export class Film {
         };
     }
 
-    /** Sets the audio bed. `sfx.at`, `voice.at`, `notes.at`, `patterns.at`,
-     *  clip times and narration delay are in seconds here; the compiler
-     *  converts them to frames for the IR. Effects, songs, instruments and
-     *  grooves are synthesized by the core; audio files are only decoded. */
+    /** Sets the audio bed. `sfx.at`, `voice.at`, `notes.at`, `phrases.at`,
+     *  `patterns.at`, clip times and narration delay are in seconds here; the
+     *  compiler converts them to frames for the IR. Effects, songs, instruments,
+     *  phrases and grooves are synthesized by the core; audio files are only
+     *  decoded. Phrase note times stay seconds from the phrase start. */
     audio(spec: {
         mix?: AudioSpec['mix'];
         bgm?: AudioSpec['bgm'];
@@ -528,6 +530,7 @@ export class Film {
         sfx?: SfxInput[];
         voice?: VoiceInput[];
         notes?: NoteInput[];
+        phrases?: PhraseInput[];
         patterns?: PatternInput[];
         clips?: Array<AudioRoute & { src: string; at?: number; dur?: number; offset?: number; volume?: number; fadeIn?: number; fadeOut?: number; required?: boolean }>;
     }): this {
@@ -541,6 +544,7 @@ export class Film {
             sfx: (spec.sfx ?? []).map((sfx) => ({ ...sfx, at: frames(sfx.at, this.rate) })),
             voice: (spec.voice ?? []).map((voice) => ({ ...voice, at: frames(voice.at, this.rate) })),
             notes: (spec.notes ?? []).map((note) => ({ ...note, at: frames(note.at, this.rate) })),
+            phrases: (spec.phrases ?? []).map((phrase) => ({ ...phrase, at: frames(phrase.at, this.rate) })),
             patterns: (spec.patterns ?? []).map((pattern) => ({ ...pattern, at: frames(pattern.at, this.rate) })),
             clips: (spec.clips ?? []).map((clip) => ({
                 src: clip.src,

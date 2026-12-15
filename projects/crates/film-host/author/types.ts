@@ -551,6 +551,34 @@ export interface PatternTrackSpec {
     pan?: number;
 }
 
+/** How a phrase note starts inside a phrase. The first note must retrigger. */
+export type Articulation = 'retrigger' | 'legato' | 'bow-change';
+
+/** One note of a phrase; times are seconds from the phrase start. */
+export interface PhraseNote {
+    at: number;
+    /** Sounding length in seconds; the release tail is added on top. */
+    duration: number;
+    /** MIDI note number. */
+    note: number;
+    /** Strike gain 0–1, also drives brightness. */
+    velocity?: number;
+    articulation?: Articulation;
+    /** Glide-in seconds, applied by the legato classes only. */
+    glide?: number;
+}
+
+/** One performed phrase placed on the bed (`at` in frames). */
+export interface PhraseSpec extends AudioRoute {
+    at: number;
+    instrument: InstrumentName;
+    /** Deterministic noise seed, default 1. */
+    seed?: number;
+    notes: PhraseNote[];
+    /** Track gain on top of each note's velocity. */
+    volume?: number;
+}
+
 /**
  * One drum groove: a shipped preset or custom tracks, never neither. The
  * union is what turns "forgot to say which groove" into a compile error
@@ -571,6 +599,8 @@ export type PatternInput = PatternSpec;
 export type SfxInput = SfxSpec;
 /** Voice input in the authoring surface (`at` in seconds). */
 export type VoiceInput = VoicePlacementSpec;
+/** Phrase input in the authoring surface (placement `at` in seconds). */
+export type PhraseInput = PhraseSpec;
 
 export interface AudioClipSpec extends AudioRoute {
     src: string;
@@ -629,6 +659,8 @@ export interface AudioSpec {
     voice?: VoicePlacementSpec[];
     /** One-shot instruments mixed into the bed. */
     notes?: NoteSpec[];
+    /** Performed phrases mixed into the bed. */
+    phrases?: PhraseSpec[];
     /** Drum grooves mixed into the bed. */
     patterns?: PatternSpec[];
     /** Imported audio placed on the timeline. */

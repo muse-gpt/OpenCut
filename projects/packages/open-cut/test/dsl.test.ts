@@ -100,8 +100,28 @@ test('bands and grain compile through the shared item clock onto the wire', () =
     assert.equal(wireItems[1].density, 9000);
 });
 
-test('a voice syllable carries its nasal coda onto the wire', () => {
+test('a placed phrase compiles its anchor to frames and keeps note seconds', () => {
     const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.audio({
+        phrases: [{
+            at: 0.5,
+            instrument: 'strings',
+            seed: 7,
+            notes: [
+                { at: 0, duration: 0.2, note: 60 },
+                { at: 0.2, duration: 0.2, note: 62, articulation: 'legato', glide: 0.04 },
+            ],
+        }],
+    });
+    const phrase = film.toProject().audio!.phrases![0];
+    assert.equal(phrase.at, 12);
+    assert.equal(phrase.notes.length, 2);
+    assert.equal(phrase.notes[1].at, 0.2, 'note times stay seconds from the phrase start');
+    const wire = toWire(film.toProject()) as any;
+    assert.equal(wire.audio.phrases[0].notes[1].articulation, 'legato');
+});
+
+test('a voice syllable carries its nasal coda onto the wire', () => {    const film = new Film({ width: 64, height: 64, fps: 24 });
     film.audio({ voice: [{ at: 0.5, song: { syllables: [{ vowel: 'a', coda: 'ng', pitch: 220, beats: 1 }] } }] });
     assert.equal(film.toProject().audio!.voice![0].at, 12);
     const wire = toWire(film.toProject()) as any;
