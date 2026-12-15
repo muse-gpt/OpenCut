@@ -25,10 +25,11 @@ fn writes_a_parseable_mjpeg_pcm_file() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("portable-round-trip.mp4");
 
-    let mut encoder = media_codec::Encoder::open(&path, 32, 32, 30, 0, 48_000, true).expect("open");
+    let time_base = media_types::TimeBase::from_fps(30);
+    let mut encoder = media_codec::Encoder::open(&path, 32, 32, time_base, 0, 48_000, true).expect("open");
     assert_eq!(encoder.audio_codec(), "pcm");
-    encoder.write_video(&frame(32, 32, 0), 0, 30).expect("frame 0");
-    encoder.write_video(&frame(32, 32, 40), 1, 30).expect("frame 1");
+    encoder.write_video(&frame(32, 32, 0), 0).expect("frame 0");
+    encoder.write_video(&frame(32, 32, 40), 1).expect("frame 1");
     encoder.write_audio(&[0i16; 960], 0).expect("audio");
     encoder.finish().expect("finish");
 
@@ -46,7 +47,7 @@ fn writes_a_parseable_mjpeg_pcm_file() {
 #[test]
 fn a_promised_system_codec_is_not_silently_dropped() {
     let path = std::env::temp_dir().join("rejected.mp4");
-    match media_codec::Encoder::open_with_audio_codec(&path, 16, 16, 30, 0, 48_000, true, Some("aac")) {
+    match media_codec::Encoder::open_with_audio_codec(&path, 16, 16, media_types::TimeBase::from_fps(30), 0, 48_000, true, Some("aac")) {
         Err(error) => assert_eq!(error.code(), "unsupported_platform"),
         Ok(_) => panic!("a promised AAC encoder must be refused, not silently downgraded"),
     }
