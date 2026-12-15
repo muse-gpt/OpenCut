@@ -69,6 +69,20 @@ test('an isolated matte group compiles its content and local alpha mask in neste
     assert.throws(() => broken.toProject(), /matte/);
 });
 
+test('a scene camera carries a keyframed trajectory compiled to shot-local frames', () => {
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.scene({
+        duration: 2,
+        items: [],
+        camera: { keys: [{ at: 0, zoom: 1 }, { at: 1, zoom: 1.5, focus: [0.4, 0.6] }, { at: 2, zoom: 1.2, rotate: 8 }] },
+    });
+    const camera = film.toProject().scenes[0].camera!;
+    assert.equal(camera.keys?.length, 3);
+    assert.deepEqual(camera.keys?.map((k) => k.at), [0, 24, 48]);
+    assert.deepEqual(camera.keys?.[1].focus, [0.4, 0.6]);
+    assert.equal(camera.keys?.[2].rotate, 8);
+});
+
 test('a saved project reopens to byte-identical frames and PCM, and a beat edit changes the bed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-reopen-'));
     const build = () => {

@@ -635,6 +635,8 @@ export interface DesignSpec {
 }
 
 export interface Camera {
+    /** Shot-local keyframe track; when present it replaces the endpoint move. */
+    keys?: CameraKey[];
     zoomFrom?: number;
     zoomTo?: number;
     focusFrom?: [number, number];

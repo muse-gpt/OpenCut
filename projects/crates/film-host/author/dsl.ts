@@ -134,6 +134,9 @@ export type SceneInput = {
 
 /** Camera move in human units: zoom factors, normalized focus, degrees. */
 export type CameraInput = {
+    /** Keyframed trajectory in scene-local seconds. When present it replaces
+     *  the endpoint move below, so a shot can pan, push and settle in stages. */
+    keys?: Array<{ at: number; zoom: number; focus?: [number, number]; rotate?: number; ease?: Ease }>;
     zoomFrom?: number;
     zoomTo?: number;
     focusFrom?: [number, number];
@@ -644,6 +647,13 @@ export class Film {
                 design: scene.design,
                 camera: scene.camera
                     ? {
+                          keys: scene.camera.keys?.map((key) => ({
+                              at: frames(key.at, this.rate),
+                              zoom: key.zoom,
+                              focus: key.focus ?? [0.5, 0.5],
+                              rotate: key.rotate ?? 0,
+                              ease: key.ease ?? 'in-out-cubic',
+                          })),
                           zoomFrom: scene.camera.zoomFrom ?? 1,
                           zoomTo: scene.camera.zoomTo ?? 1,
                           focusFrom: scene.camera.focusFrom ?? [0.5, 0.5],
