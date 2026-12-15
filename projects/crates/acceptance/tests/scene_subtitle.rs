@@ -25,7 +25,9 @@ use media_types::TimeBase;
 
     #[test]
     fn srt_and_vtt_share_the_same_time_split() {
-        let cues = vec![AbsoluteCue { id: CueId::new("c1").unwrap(), start: 0, end: 30, lines: vec!["你好".to_owned()] }];
+        let cues = vec![AbsoluteCue {
+            id: CueId::new("c1").unwrap(), start: 0, end: 30, lines: vec!["你好".to_owned()], anchor: CueAnchor::Bottom
+        }];
         assert_eq!(to_srt(&cues, time_base()), "1\n00:00:00,000 --> 00:00:01,000\n你好\n\n");
         assert!(to_webvtt(&cues, time_base()).contains("00:00:00.000 --> 00:00:01.000"));
     }
@@ -33,7 +35,7 @@ use media_types::TimeBase;
     #[test]
     fn a_fast_cue_is_refused_with_its_handle() {
         let cues = vec![AbsoluteCue {
-            id: CueId::new("crowded").unwrap(), start: 0, end: 6, lines: vec!["这一句太快了根本读不完".to_owned()]
+            id: CueId::new("crowded").unwrap(), start: 0, end: 6, lines: vec!["这一句太快了根本读不完".to_owned()], anchor: CueAnchor::Bottom
         }];
         let error = check_reading(&cues, &SubtitleStyle::default(), time_base()).expect_err("too fast");
         assert!(error.message.contains("crowded"), "{}", error.message);

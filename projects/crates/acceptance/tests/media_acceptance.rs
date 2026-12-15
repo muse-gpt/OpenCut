@@ -135,7 +135,7 @@ fn a_burned_cue_is_part_of_the_delivered_frames() {
     let plain = dir.join("plain.mp4");
     let burned = dir.join("burned.mp4");
     render_project(&project.to_string(), &plain, &mut |_, _| {}).expect("plain render");
-    let cues = [BurnInCue { range: [0, 15], lines: vec!["先看请求".into(), "再看结果".into()] }];
+    let cues = [BurnInCue { range: [0, 15], lines: vec!["先看请求".into(), "再看结果".into()], anchor: media_scene::CueAnchor::Bottom }];
     let options = RenderOptions { subtitles: Some(&cues), ..Default::default() };
     render_project_with(&project.to_string(), &burned, &options, &mut |_, _| {}).expect("burned render");
 
@@ -147,6 +147,58 @@ fn a_burned_cue_is_part_of_the_delivered_frames() {
         frame.rgba[start..].chunks_exact(4).map(|px| px[0] as u64 + px[1] as u64 + px[2] as u64).sum()
     };
     assert!(band(&burned_frame) > band(&plain_frame), "the burned cue raises the bottom band");
+}
+
+/// A declared lower third owns the bottom band, so the burned cue moves above
+/// it and leaves the card untouched.
+#[test]
+fn a_lower_third_pushes_the_burned_cue_above_it() {
+    let project = serde_json::json!({
+        "width": 320, "height": 180, "fps": 15, "duration_frames": 15,
+        "scenes": [{"id": "a", "start": 0, "duration": 15,
+            "background": {"kind": "solid", "color": "#101820"},
+            "items": [{"kind": "card", "at": 0, "dur": 15, "x": 0.5, "y": 0.86, "w": 0.8, "h": 0.2,
+                       "title": "下三分之一"}]}],
+        "audio": null
+    });
+    let parsed: Project = serde_json::from_value(project.clone()).unwrap();
+    let production: Production = serde_json::from_value(serde_json::json!({
+        "project": project,
+        "shots": [{"id": "s1", "scene": "a"}],
+        "cues": [{"id": "c1", "shot": "s1", "range": [0, 15], "text": "先看请求再看结果",
+                  "timing": {"kind": "estimated"}}]
+    })).unwrap();
+    let style = media_scene::SubtitleStyle::default();
+    let cues = media_scene::absolute_cues(&parsed, &production, &style).expect("cues");
+    assert_eq!(cues[0].anchor, media_scene::CueAnchor::Top, "the lower third owns the bottom band");
+
+    let dir = std::env::temp_dir().join("opencut-burnin-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let plain = dir.join("lower-third-plain.mp4");
+    let burned = dir.join("lower-third-burned.mp4");
+    render_project(&project.to_string(), &plain, &mut |_, _| {}).expect("plain render");
+    let burned_cues =
+        [BurnInCue { range: [0, 15], lines: cues[0].lines.clone(), anchor: cues[0].anchor }];
+    let options = RenderOptions { subtitles: Some(&burned_cues), ..Default::default() };
+    render_project_with(&project.to_string(), &burned, &options, &mut |_, _| {}).expect("burned render");
+
+    let mut library = MediaLibrary::new();
+    let plain_frame = library.video_frame(plain.to_str().unwrap(), 0.1, DecodeLimits::unbounded()).expect("plain frame");
+    let burned_frame = library.video_frame(burned.to_str().unwrap(), 0.1, DecodeLimits::unbounded()).expect("burned frame");
+    let rows = |frame: &media_image::Bitmap, from: usize, to: usize| -> u64 {
+        let stride = frame.width as usize * 4;
+        frame.rgba[stride * from..stride * to].chunks_exact(4).map(|px| px[0] as u64 + px[1] as u64 + px[2] as u64).sum()
+    };
+    assert_eq!(plain_frame.height, burned_frame.height);
+    let top = (0, plain_frame.height as usize / 4);
+    let bottom = (plain_frame.height as usize / 2, plain_frame.height as usize);
+    let top_plain = rows(&plain_frame, top.0, top.1);
+    let top_burned = rows(&burned_frame, top.0, top.1);
+    let bottom_plain = rows(&plain_frame, bottom.0, bottom.1);
+    let bottom_burned = rows(&burned_frame, bottom.0, bottom.1);
+    assert!(top_burned > top_plain, "the cue paints the upper band");
+    let drift = bottom_burned.abs_diff(bottom_plain);
+    assert!(drift * 100 <= bottom_plain.max(1) * 5, "the lower third stays untouched: {drift} of {bottom_plain}");
 }
 
 /// A traced run records project shape, fonts, encoder facts and publishing,

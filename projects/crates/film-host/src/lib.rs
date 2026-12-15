@@ -506,7 +506,7 @@ pub fn render_with_subtitles(ctx: CallContext) -> Result<JsValue> {
         }
     }
     let burned: Vec<media::render::BurnInCue> =
-        cues.iter().map(|cue| media::render::BurnInCue { range: [cue.start, cue.end], lines: cue.lines.clone() }).collect();
+        cues.iter().map(|cue| media::render::BurnInCue { range: [cue.start, cue.end], lines: cue.lines.clone(), anchor: cue.anchor }).collect();
     let compositor = optional_string(arg, "compositor")?;
     let options = media::render::RenderOptions {
         subtitles: Some(&burned),
