@@ -26,6 +26,188 @@ pub fn project_accents(ctx: CallContext) -> Result<JsValue> {
     json_to_js(ctx.env(), &json!(timings))
 }
 
+/// Time base shared by line breaking and karaoke: whole fps or an exact rational.
+fn alignment_time_base(fps: u32, rational: Option<(u32, u32)>) -> Result<media::types::TimeBase> {
+    // A project that declares only the exact rate keeps one clock: the integer
+    // field is the same rate and a contradiction is rejected upstream.
+    match rational {
+        Some((numerator, denominator)) => media::types::TimeBase::rational(numerator, denominator)
+            .ok_or_else(|| Error::new("invalid_input: rational time base needs non-zero parts")),
+        None if fps == 0 => Err(Error::new("invalid_input: alignment needs a positive fps")),
+        None => Ok(media::types::TimeBase::from_fps(fps)),
+    }
+}
+
+/// Subtitle layout from the author surface, defaulting to the shared `SubtitleStyle`.
+fn alignment_style(request: &AlignRequest) -> media::scene::subtitle::SubtitleStyle {
+    let default = media::scene::subtitle::SubtitleStyle::default();
+    media::scene::subtitle::SubtitleStyle {
+        max_chars: request.max_chars.unwrap_or(default.max_chars),
+        max_lines: request.max_lines.unwrap_or(default.max_lines),
+        min_frames: request.min_frames.unwrap_or(default.min_frames),
+        max_cps: request.max_cps.unwrap_or(default.max_cps),
+        avoid: request.avoid.unwrap_or(default.avoid),
+    }
+}
+
+/// Keys an alignment request may carry, in the wire spelling `toWire` produces.
+const ALIGN_KEYS: &[&str] = &[
+    "words",
+    "at",
+    "fps",
+    "rational_fps",
+    "max_chars",
+    "max_lines",
+    "min_frames",
+    "max_cps",
+    "avoid",
+    "gap_ms",
+    "content",
+    "color",
+];
+
+/// One alignment request: measured words plus the project clock.
+///
+/// `film-host` keeps `serde_json` only, so the request is read field by field:
+/// a misspelt member is an error instead of a silently defaulted limit.
+struct AlignRequest {
+    words: Vec<media::voice::WordTiming>,
+    at: u32,
+    fps: u32,
+    rational_fps: Option<(u32, u32)>,
+    max_chars: Option<usize>,
+    max_lines: Option<usize>,
+    min_frames: Option<u32>,
+    max_cps: Option<f32>,
+    avoid: Option<bool>,
+    /// A measured gap at or above this many milliseconds starts a new cue.
+    gap_ms: Option<u64>,
+    content: Option<String>,
+    color: Option<String>,
+}
+
+impl AlignRequest {
+    fn parse(input: &str) -> Result<Self> {
+        let value: serde_json::Value = serde_json::from_str(input).map_err(|e| Error::new(format!("invalid alignment: {e}")))?;
+        let object = value.as_object().ok_or_else(|| Error::new("invalid_input: alignment needs an object"))?;
+        for key in object.keys() {
+            if !ALIGN_KEYS.contains(&key.as_str()) {
+                return Err(Error::new(format!("invalid_input: unknown alignment member `{key}`")));
+            }
+        }
+        let words = object.get("words").ok_or_else(|| Error::new("invalid_input: alignment needs `words`"))?;
+        let words: Vec<media::voice::WordTiming> =
+            serde_json::from_value(words.clone()).map_err(|e| Error::new(format!("invalid alignment words: {e}")))?;
+        let count = |key: &str| -> Result<Option<usize>> {
+            match object.get(key) {
+                None | Some(serde_json::Value::Null) => Ok(None),
+                Some(value) => value.as_u64().map(|n| Some(n as usize)).ok_or_else(|| Error::new(format!("invalid_input: `{key}` must be a non-negative integer"))),
+            }
+        };
+        let number = |key: &str| -> Result<Option<u32>> {
+            match object.get(key) {
+                None | Some(serde_json::Value::Null) => Ok(None),
+                Some(value) => value
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .map(Some)
+                    .ok_or_else(|| Error::new(format!("invalid_input: `{key}` must fit in an unsigned 32-bit frame count"))),
+            }
+        };
+        let rational = match object.get("rational_fps") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(value) => {
+                // `toWire` names the parts the way the scene IR does; a raw
+                // caller may still pass the compact pair.
+                let parts = match value {
+                    serde_json::Value::Array(items) if items.len() == 2 => Some((items[0].clone(), items[1].clone())),
+                    serde_json::Value::Object(map) => map.get("numerator").cloned().zip(map.get("denominator").cloned()),
+                    _ => None,
+                };
+                let Some((numerator, denominator)) = parts
+                else {
+                    return Err(Error::new(
+                        "invalid_input: `rational_fps` must be `[numerator, denominator]` or `{ numerator, denominator }`",
+                    ));
+                };
+                let part = |value: &serde_json::Value| -> Result<u32> {
+                    value.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| Error::new("invalid_input: `rational_fps` parts must be unsigned integers"))
+                };
+                Some((part(&numerator)?, part(&denominator)?))
+            }
+        };
+        Ok(Self {
+            words,
+            at: number("at")?.unwrap_or(0),
+            fps: number("fps")?.unwrap_or(0),
+            rational_fps: rational,
+            max_chars: count("max_chars")?,
+            max_lines: count("max_lines")?,
+            min_frames: number("min_frames")?,
+            max_cps: match object.get("max_cps") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(value.as_f64().ok_or_else(|| Error::new("invalid_input: `max_cps` must be a number"))? as f32),
+            },
+            avoid: match object.get("avoid") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(value.as_bool().ok_or_else(|| Error::new("invalid_input: `avoid` must be a boolean"))?),
+            },
+            gap_ms: match object.get("gap_ms") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(value.as_u64().ok_or_else(|| Error::new("invalid_input: `gap_ms` must be a non-negative integer"))?),
+            },
+            content: match object.get("content") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(value.as_str().ok_or_else(|| Error::new("invalid_input: `content` must be a string"))?.to_owned()),
+            },
+            color: match object.get("color") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(value.as_str().ok_or_else(|| Error::new("invalid_input: `color` must be a string"))?.to_owned()),
+            },
+        })
+    }
+
+    fn time_base(&self) -> Result<media::types::TimeBase> {
+        alignment_time_base(self.fps, self.rational_fps)
+    }
+}
+
+/// Break measured word boundaries into subtitle lines in absolute project frames.
+///
+/// Argument: `{ words, at?, fps, rationalFps?, maxChars?, maxLines?, minFrames?,
+/// maxCps?, avoid?, gapMs? }`. Returns `{ cues: [{ range, lines, text }] }`.
+/// A word is never cut: breaks only follow a measured pause or the character
+/// budget, and wrapping plus the reading limits reuse the export rules.
+pub fn align_cues(ctx: CallContext) -> Result<JsValue> {
+    use media::scene::subtitle::align_cues;
+    let input = ctx.args().first().ok_or_else(|| Error::new("missing alignment"))?.as_string()?;
+    let request = AlignRequest::parse(&input)?;
+    let style = alignment_style(&request);
+    let cues = align_cues(&request.words, request.at, request.time_base()?, &style, request.gap_ms.unwrap_or(300))
+        .map_err(core_error)?;
+    json_to_js(ctx.env(), &json!({ "cues": cues }))
+}
+
+/// Map measured word boundaries onto the highlight ranges `text({ karaoke })` takes.
+///
+/// Argument: `{ content, words, at?, fps, rationalFps?, color }`. Returns
+/// `{ color, segments: [{ start, end, atFrame }] }`: `start`/`end` are Unicode
+/// scalar indices into the content and `atFrame` is a global project frame.
+pub fn align_karaoke(ctx: CallContext) -> Result<JsValue> {
+    use media::scene::subtitle::align_karaoke;
+    let input = ctx.args().first().ok_or_else(|| Error::new("missing karaoke request"))?.as_string()?;
+    let request = AlignRequest::parse(&input)?;
+    let content = request.content.as_deref().ok_or_else(|| Error::new("invalid_input: karaoke needs `content`"))?;
+    let color = request.color.as_deref().ok_or_else(|| Error::new("invalid_input: karaoke needs `color`"))?;
+    let spec = align_karaoke(content, &request.words, request.at, request.time_base()?, color).map_err(core_error)?;
+    let segments: Vec<serde_json::Value> = spec
+        .segments
+        .iter()
+        .map(|segment| json!({ "start": segment.start, "end": segment.end, "atFrame": segment.at_frame }))
+        .collect();
+    json_to_js(ctx.env(), &json!({ "color": spec.color, "segments": segments }))
+}
+
 /// Render a project JSON string into an MP4 file.
 ///
 /// Argument: `{ project, out, startFrame?, endFrame?, cancelFile?, audioCodec? }`.
@@ -1097,6 +1279,8 @@ macro_rules! register_film_module {
         $crate::register_film_module!(@exports [$($local),+]
             project_accents => "projectAccents",
             project_narration => "projectNarration",
+            align_cues => "alignCues",
+            align_karaoke => "alignKaraoke",
             render_project => "renderProject",
             monitor_tracks => "monitorTracks",
             render_audio => "renderAudio",

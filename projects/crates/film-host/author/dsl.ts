@@ -370,6 +370,42 @@ function normalizePost(post: PostSpec): PostSpec {
     return { ...post, grade };
 }
 
+/** One measured word boundary from a speech engine, in milliseconds. */
+export interface WordInput {
+    text: string;
+    startMs: number;
+    endMs: number;
+}
+
+/** Line budget, reading limits and placement for measured cue splitting. */
+export interface CueLimits {
+    /** Maximum characters per line; defaults to the shared `SubtitleStyle`. */
+    maxChars?: number;
+    /** Maximum lines per cue. */
+    maxLines?: number;
+    /** Shortest cue in frames. */
+    minFrames?: number;
+    /** Maximum reading speed in characters per second. */
+    maxCps?: number;
+    /** A measured gap at or above this many milliseconds starts a new cue. */
+    gapMs?: number;
+    /** Seconds from the film start where the recording begins; defaults to 0. */
+    at?: number;
+}
+
+/** One subtitle group derived from measured speech, in absolute project frames. */
+export interface MeasuredCue {
+    range: [number, number];
+    lines: string[];
+    text: string;
+}
+
+/** Karaoke highlight ranges over one text item, ready for `text({ karaoke })`. */
+export interface KaraokeHighlight {
+    color: string;
+    segments: Array<{ start: number; end: number; atFrame: number }>;
+}
+
 /** A film: scenes plus the audio bed, compiled to the core IR. */
 export class Film {
     /** Recognize the same contract in independently installed authoring hosts. */
@@ -500,7 +536,7 @@ export class Film {
         at?: number;
         track?: string;
         volume?: number;
-        words: readonly { text: string; startMs: number; endMs: number }[];
+        words: readonly WordInput[];
         pauses?: readonly { before: number; frames: number }[];
     }) {
         const plan = native.projectNarration(JSON.stringify(toWire([
@@ -516,6 +552,38 @@ export class Film {
                 fadeOut: duration === null ? 0 : 1 / this.rate,
             })),
         };
+    }
+
+    /** Split measured words into subtitle lines in absolute project frames.
+     *
+     *  A word is never cut: a new line only starts at a measured pause or when
+     *  the character budget would overflow, and wrapping plus the reading
+     *  limits reuse the export rules. Subtract the shot's scene start before
+     *  writing a range into `production({ cues })`. */
+    cuesFromWords(words: readonly WordInput[], limits: CueLimits = {}): MeasuredCue[] {
+        const { at, ...style } = limits;
+        return native.alignCues(JSON.stringify(toWire({
+            words,
+            at: frames(at ?? 0, this.rate),
+            fps: this.fps,
+            rationalFps: this.rationalFps,
+            ...style,
+        }))).cues;
+    }
+
+    /** Map measured words onto the highlight ranges `text({ karaoke })` takes.
+     *
+     *  `content` must contain every word in order: a word the text never
+     *  contains is an error, not a silently dropped highlight. */
+    karaokeFromWords(content: string, words: readonly WordInput[], color: string, at = 0): KaraokeHighlight {
+        return native.alignKaraoke(JSON.stringify(toWire({
+            content,
+            words,
+            at: frames(at, this.rate),
+            fps: this.fps,
+            rationalFps: this.rationalFps,
+            color,
+        })));
     }
 
     /** Sets the audio bed. `sfx.at`, `voice.at`, `notes.at`, `phrases.at`,

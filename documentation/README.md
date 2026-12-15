@@ -98,6 +98,32 @@ film.audio({
 - A song uses five vowels (`a e i o u`), onset classes (`s t n r w y f`), pitch in Hz and duration in beats; the same song and `seed` render byte-identically.
 - `kind` and `preset` are mutually exclusive; unknown names and out-of-range parameters are explicit errors, never silent substitutions.
 
+## 实测词界的字幕与卡拉 OK
+
+语音引擎给出的词边界（毫秒）是唯一的对齐依据，字幕断句和高亮都不再靠字数猜。
+
+```ts
+const words = [
+    { text: '蓄水', startMs: 0, endMs: 400 },
+    { text: '到达', startMs: 420, endMs: 700 },
+    { text: '阈值', startMs: 760, endMs: 1000 },
+];
+
+// 绝对工程帧；写回生产册时减去场景起点。
+const cues = film.cuesFromWords(words, { gapMs: 200, maxChars: 18, minFrames: 12 });
+film.production({ cues: cues.map((cue, index) => ({ id: `c${index}`, shot: 's1', range: cue.range, text: cue.text, timing: { kind: 'measured', source: 'tts' } })) });
+
+// 直接给 text({ karaoke }) 用。
+const highlight = film.karaokeFromWords('蓄水到达阈值。', words, '#7aa2ff');
+film.scene({ duration: 1, items: [text({ at: 0, dur: 1, content: '蓄水到达阈值。', size: 10, y: 0.5, karaoke: highlight })] });
+```
+
+- 断句只依据两件实测事实：词间停顿达到 `gapMs`，或者再加一个词会超过 `maxChars`；词本身从不被切开。
+- 换行、阅读速度与最短时长复用导出和烧录用的同一套规则，读不过来的行报错并指出第几条，不悄悄改时间轴。
+- 中文词之间不补空格，两侧都是拉丁字母或数字时才补一个。
+- 高亮区间以 `content` 的 Unicode 标量索引给出，词间与结尾的标点并入前一个词；词表里出现 `content` 找不到的词直接报错。
+- 时钟取工程的精确时基，`30000/1001` 下 `1001 ms` 正好是 30 帧。
+
 ## Reproducible runs
 
 - `open-cut build` prints the native version, the exact source revision and whether the tree was dirty, so a file can be traced back to its binary.

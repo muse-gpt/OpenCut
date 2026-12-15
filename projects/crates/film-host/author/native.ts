@@ -396,6 +396,10 @@ export interface FilmBinding {
         segments: Array<{ at: number; offset: number; duration: number | null }>;
     };
     projectAccents(score: string): Array<{ contact: number; onset: number; frame: number; sample: number }>;
+    /** Break measured words into subtitle lines in absolute project frames. */
+    alignCues(input: string): { cues: Array<{ range: [number, number]; lines: string[]; text: string }> };
+    /** Map measured words onto karaoke highlight ranges over one text content. */
+    alignKaraoke(input: string): { color: string; segments: Array<{ start: number; end: number; atFrame: number }> };
     renderProject(options: { project: string; out: string } & RenderOptions): RenderResult;
     monitorTracks(project: string): MonitorTrack[];
     renderAudio(options: { project: string; out: string; selection: string } & AudioRenderOptions): AudioPreview;
