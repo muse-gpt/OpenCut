@@ -465,9 +465,14 @@ export type Vowel = 'a' | 'e' | 'i' | 'o' | 'u';
 /** Syllable-onset consonant classes (fricative, plosive, nasal, glide). */
 export type Onset = 's' | 't' | 'n' | 'r' | 'w' | 'y' | 'f';
 
+/** Nasal coda classes closing a syllable. */
+export type Coda = 'n' | 'm' | 'ng';
+
 export interface Syllable {
     onset?: Onset;
     vowel: Vowel;
+    /** Nasal coda; omitted ends the syllable on the open vowel. */
+    coda?: Coda;
     /** Fundamental frequency in Hz, 40..1200. */
     pitch: number;
     /** Duration in beats at the song tempo, 0.05..8. */

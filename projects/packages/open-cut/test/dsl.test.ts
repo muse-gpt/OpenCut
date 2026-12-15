@@ -100,6 +100,14 @@ test('bands and grain compile through the shared item clock onto the wire', () =
     assert.equal(wireItems[1].density, 9000);
 });
 
+test('a voice syllable carries its nasal coda onto the wire', () => {
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.audio({ voice: [{ at: 0.5, song: { syllables: [{ vowel: 'a', coda: 'ng', pitch: 220, beats: 1 }] } }] });
+    assert.equal(film.toProject().audio!.voice![0].at, 12);
+    const wire = toWire(film.toProject()) as any;
+    assert.equal(wire.audio.voice[0].song.syllables[0].coda, 'ng');
+});
+
 test('a saved project reopens to byte-identical frames and PCM, and a beat edit changes the bed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cut-reopen-'));
     const build = () => {
