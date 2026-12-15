@@ -280,6 +280,8 @@ export interface SampleReport {
     mean_luma: number;
     /** Absolute luminance change from the previous sample; `0` for the first. */
     jump: number;
+    /** Signed luminance change from the previous sample, used to flag flashes. */
+    delta?: number;
     /** Whether the bytes are identical to the previous sample. */
     frozen: boolean;
 }
