@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Film, counter, image, instance, layer, matte, shape, text, video } from '../dist/index.js';
+import { Film, bands, counter, grain, image, instance, layer, matte, shape, text, video } from '../dist/index.js';
 import { toWire } from '../dist/film/dsl.js';
 import { native } from '../dist/native.js';
 
@@ -81,6 +81,23 @@ test('a scene camera carries a keyframed trajectory compiled to shot-local frame
     assert.deepEqual(camera.keys?.map((k) => k.at), [0, 24, 48]);
     assert.deepEqual(camera.keys?.[1].focus, [0.4, 0.6]);
     assert.equal(camera.keys?.[2].rotate, 8);
+});
+
+test('bands and grain compile through the shared item clock onto the wire', () => {
+    const film = new Film({ width: 64, height: 64, fps: 24 });
+    film.scene({ duration: 2, items: [bands({ at: 0.5, dur: 1, alpha: 0.1 }), grain({ at: 0, dur: 2, strength: 0.08 })] });
+    const items = film.toProject().scenes[0].items;
+    assert.equal(items[0].kind, 'bands');
+    assert.equal(items[0].at, 12);
+    assert.equal(items[0].dur, 24);
+    assert.equal(items[1].kind, 'grain');
+    assert.equal(items[1].dur, 48);
+    const wire = toWire(film.toProject()) as any;
+    const wireItems = wire.scenes[0].items;
+    assert.equal(wireItems[0].fade_in, 8);
+    assert.equal(wireItems[1].fade_in, 8);
+    assert.equal(wireItems[0].thickness, 90);
+    assert.equal(wireItems[1].density, 9000);
 });
 
 test('a saved project reopens to byte-identical frames and PCM, and a beat edit changes the bed', () => {

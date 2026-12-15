@@ -332,6 +332,35 @@ export type ItemBody =
           fadeOut?: number;
       }
     | {
+          kind: 'bands';
+          at: number;
+          dur: number;
+          /** Number of drifting diagonal bands. */
+          count?: number;
+          /** Band tilt in degrees. */
+          angle?: number;
+          /** Vertical drift in pixels per second. */
+          speed?: number;
+          color: string;
+          /** Peak opacity of each band. */
+          alpha?: number;
+          /** Band width in design pixels. */
+          thickness?: number;
+          fadeIn?: number;
+          fadeOut?: number;
+      }
+    | {
+          kind: 'grain';
+          at: number;
+          dur: number;
+          /** Noise amplitude, `0.0..=1.0`. */
+          strength?: number;
+          /** Noise points per frame. */
+          density?: number;
+          fadeIn?: number;
+          fadeOut?: number;
+      }
+    | {
           kind: 'instance';
           at: number;
           dur: number;
