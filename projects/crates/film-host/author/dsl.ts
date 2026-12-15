@@ -1292,7 +1292,11 @@ export function toWire(value: unknown): unknown {
             // names the parts so `deny_unknown_fields` keeps the core honest.
             out[wire] = wire === 'rational_fps' && Array.isArray(inner)
                 ? { numerator: inner[0], denominator: inner[1] }
-                : toWire(inner);
+                // A key curve is the compact `[x1, y1, x2, y2]` in the authoring
+                // form and a named struct on the wire.
+                : wire === 'curve' && Array.isArray(inner)
+                    ? { x1: inner[0], y1: inner[1], x2: inner[2], y2: inner[3] }
+                    : toWire(inner);
         }
         return out;
     }

@@ -125,6 +125,26 @@ film.scene({ duration: 1, items: [text({ at: 0, dur: 1, content: '蓄水到达�
 - 高亮区间以 `content` 的 Unicode 标量索引给出，词间与结尾的标点并入前一个词；词表里出现 `content` 找不到的词直接报错。
 - 时钟取工程的精确时基，`30000/1001` 下 `1001 ms` 正好是 30 帧。
 
+## 可编辑的运动曲线
+
+```ts
+film.scene({
+    duration: 2,
+    items: [shape({
+        shape: 'rect', at: 0, dur: 2, x: 0.5, y: 0.5, w: 0.12, h: 0.2,
+        anim: anim({ x: { keys: [
+            { at: 0, value: 0.2, ease: 'in-out-cubic' },
+            // 预览式加速：先慢、冲过头、再回到目标。
+            { at: 2, value: 0.8, curve: [0.3, 1.6, 0.7, 1.0] },
+        ] } }),
+    })],
+});
+```
+
+- `curve` 是 `[x1, y1, x2, y2]` 的三次贝塞尔，语义与 CSS `cubic-bezier` 一致：两个 x 控制点必须在 `0..=1`，y 可以超出，所以能表达预判、回弹与自定义加/减速。
+- 声明 `curve` 的键不再使用 `ease`；未声明的键继续走命名曲线。端点始终精确命中键值，动画不会因为曲线求解精度停在中途。
+- x 超出合同或分量不是有限数会在绘制前报错并指出第几个键。
+
 ## Reproducible runs
 
 - `open-cut build` prints the native version, the exact source revision and whether the tree was dirty, so a file can be traced back to its binary.

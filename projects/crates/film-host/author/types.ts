@@ -39,6 +39,9 @@ export interface Keyframe<T> {
     at: number;
     value: T;
     ease?: Ease;
+    /** Custom cubic-bezier `[x1, y1, x2, y2]` that replaces `ease` for this
+     *  key; x control points must be within 0..=1, y may overshoot. */
+    curve?: [number, number, number, number];
 }
 
 /** One property over time. */
