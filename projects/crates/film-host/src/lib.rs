@@ -7,22 +7,55 @@ use serde_json::json;
 use wae::{CallContext, Env, Error, JsValue, Result};
 
 /// Project speech timing and audio splits through the shared narration clock.
+///
+/// Argument: `{ words, at?, fps, rationalFps?, pauses? }`. The words project
+/// through the same rational time base as cues and accents; the integer `fps`
+/// is only a display hint and a fallback when no rational base is declared.
 pub fn project_narration(ctx: CallContext) -> Result<JsValue> {
     use media::audio::narration::{Pause, project};
     let input = ctx.args().first().ok_or_else(|| Error::new("missing narration"))?.as_string()?;
-    let (words, fps, at, pauses): (Vec<media::voice::WordTiming>, u32, u32, Vec<Pause>) =
-        serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid narration: {e}")))?;
-    let plan = project(&words, fps, at, &pauses).map_err(core_error)?;
+    let value: serde_json::Value = serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid narration: {e}")))?;
+    let object = value.as_object().ok_or_else(|| Error::new("invalid_input: narration needs an object"))?;
+    for key in object.keys() {
+        if !["words", "at", "fps", "rational_fps", "pauses"].contains(&key.as_str()) {
+            return Err(Error::new(format!("invalid_input: unknown narration member `{key}`")));
+        }
+    }
+    let words: Vec<media::voice::WordTiming> = serde_json::from_value(object.get("words").cloned().unwrap_or_default())
+        .map_err(|e| Error::new(format!("invalid narration words: {e}")))?;
+    let at = object.get("at").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+    let fps = object.get("fps").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+    let pauses: Vec<Pause> = serde_json::from_value(object.get("pauses").cloned().unwrap_or_else(|| serde_json::json!([])))
+        .map_err(|e| Error::new(format!("invalid narration pauses: {e}")))?;
+    let base = alignment_time_base(fps, wire_rational_fps(object)?)?;
+    let plan = project(&words, base, at, &pauses).map_err(core_error)?;
     json_to_js(ctx.env(), &json!(plan))
 }
 
 /// Project a batch of musical positions using the shared performance clock.
+///
+/// Argument: `{ tempo, phase?, accents, fps, rationalFps?, rate? }`. Beat
+/// projections land on the exact rational picture clock, never on the integer
+/// hint, so cue frames agree with subtitle and narration frames.
 pub fn project_accents(ctx: CallContext) -> Result<JsValue> {
     use media::audio::clock::{Accent, Tempo, project_accents};
     let input = ctx.args().first().ok_or_else(|| Error::new("missing score"))?.as_string()?;
-    let (tempo, phase, accents, fps, rate): (Vec<Tempo>, f64, Vec<Accent>, u32, u32) =
-        serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid score: {e}")))?;
-    let timings = project_accents(&tempo, phase, &accents, media::types::TimeBase::from_fps(fps), rate).map_err(core_error)?;
+    let value: serde_json::Value = serde_json::from_str(&input).map_err(|e| Error::new(format!("invalid score: {e}")))?;
+    let object = value.as_object().ok_or_else(|| Error::new("invalid_input: score needs an object"))?;
+    for key in object.keys() {
+        if !["tempo", "phase", "accents", "fps", "rational_fps", "rate"].contains(&key.as_str()) {
+            return Err(Error::new(format!("invalid_input: unknown score member `{key}`")));
+        }
+    }
+    let tempo: Vec<Tempo> = serde_json::from_value(object.get("tempo").cloned().unwrap_or_default())
+        .map_err(|e| Error::new(format!("invalid tempo: {e}")))?;
+    let phase = object.get("phase").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    let accents: Vec<Accent> = serde_json::from_value(object.get("accents").cloned().unwrap_or_default())
+        .map_err(|e| Error::new(format!("invalid accents: {e}")))?;
+    let fps = object.get("fps").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+    let rate = object.get("rate").and_then(serde_json::Value::as_u64).unwrap_or(44100) as u32;
+    let base = alignment_time_base(fps, wire_rational_fps(object)?)?;
+    let timings = project_accents(&tempo, phase, &accents, base, rate).map_err(core_error)?;
     json_to_js(ctx.env(), &json!(timings))
 }
 
@@ -36,6 +69,29 @@ fn alignment_time_base(fps: u32, rational: Option<(u32, u32)>) -> Result<media::
         None if fps == 0 => Err(Error::new("invalid_input: alignment needs a positive fps")),
         None => Ok(media::types::TimeBase::from_fps(fps)),
     }
+}
+
+/// Read the optional `rational_fps` member of a wire object.
+///
+/// `toWire` names the parts the way the scene IR does; a raw caller may still
+/// pass the compact pair.
+fn wire_rational_fps(object: &serde_json::Map<String, serde_json::Value>) -> Result<Option<(u32, u32)>> {
+    let Some(value) = object.get("rational_fps").filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    let parts = match value {
+        serde_json::Value::Array(items) if items.len() == 2 => Some((items[0].clone(), items[1].clone())),
+        serde_json::Value::Object(map) => map.get("numerator").cloned().zip(map.get("denominator").cloned()),
+        _ => None,
+    };
+    let Some((numerator, denominator)) = parts
+    else {
+        return Err(Error::new("invalid_input: `rational_fps` must be `[numerator, denominator]` or `{ numerator, denominator }`"));
+    };
+    let part = |value: &serde_json::Value| -> Result<u32> {
+        value.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| Error::new("invalid_input: `rational_fps` parts must be unsigned integers"))
+    };
+    Ok(Some((part(&numerator)?, part(&denominator)?)))
 }
 
 /// Subtitle layout from the author surface, defaulting to the shared `SubtitleStyle`.
@@ -114,28 +170,7 @@ impl AlignRequest {
                     .ok_or_else(|| Error::new(format!("invalid_input: `{key}` must fit in an unsigned 32-bit frame count"))),
             }
         };
-        let rational = match object.get("rational_fps") {
-            None | Some(serde_json::Value::Null) => None,
-            Some(value) => {
-                // `toWire` names the parts the way the scene IR does; a raw
-                // caller may still pass the compact pair.
-                let parts = match value {
-                    serde_json::Value::Array(items) if items.len() == 2 => Some((items[0].clone(), items[1].clone())),
-                    serde_json::Value::Object(map) => map.get("numerator").cloned().zip(map.get("denominator").cloned()),
-                    _ => None,
-                };
-                let Some((numerator, denominator)) = parts
-                else {
-                    return Err(Error::new(
-                        "invalid_input: `rational_fps` must be `[numerator, denominator]` or `{ numerator, denominator }`",
-                    ));
-                };
-                let part = |value: &serde_json::Value| -> Result<u32> {
-                    value.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| Error::new("invalid_input: `rational_fps` parts must be unsigned integers"))
-                };
-                Some((part(&numerator)?, part(&denominator)?))
-            }
-        };
+        let rational = wire_rational_fps(object)?;
         Ok(Self {
             words,
             at: number("at")?.unwrap_or(0),

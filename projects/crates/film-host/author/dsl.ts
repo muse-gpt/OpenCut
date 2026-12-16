@@ -539,9 +539,13 @@ export class Film {
         words: readonly WordInput[];
         pauses?: readonly { before: number; frames: number }[];
     }) {
-        const plan = native.projectNarration(JSON.stringify(toWire([
-            input.words, this.fps, frames(input.at ?? 0, this.rate), input.pauses ?? [],
-        ])));
+        const plan = native.projectNarration(JSON.stringify(toWire({
+            words: input.words,
+            fps: this.fps,
+            rationalFps: this.rationalFps,
+            at: frames(input.at ?? 0, this.rate),
+            pauses: input.pauses ?? [],
+        })));
         return {
             words: plan.words.map((range, index) => ({ text: input.words[index]!.text, range })),
             clips: plan.segments.map(({ at, offset, duration }) => ({
@@ -1257,14 +1261,26 @@ export class Film {
 }
 
 /** Map absolute quarter notes to picture contacts and performed sound onsets.
- * Pass contact as `at` and onset as `onset` to a note or effect. */
+ * Pass contact as `at` and onset as `onset` to a note or effect. Frames project
+ * through the exact rational rate when one is declared, never the integer hint. */
 export function projectAccents(
-    clock: { tempo: readonly { beat: number; bpm: number }[]; fps: number; phase?: number; sampleRate?: number },
+    clock: {
+        tempo: readonly { beat: number; bpm: number }[];
+        fps: number;
+        rationalFps?: readonly [number, number] | undefined;
+        phase?: number;
+        sampleRate?: number;
+    },
     accents: readonly { beat: number; offsetMs?: number; attackMs?: number }[],
 ) {
-    return native.projectAccents(JSON.stringify(toWire([
-        clock.tempo, clock.phase ?? 0, accents, clock.fps, clock.sampleRate ?? 44100,
-    ])));
+    return native.projectAccents(JSON.stringify(toWire({
+        tempo: clock.tempo,
+        phase: clock.phase ?? 0,
+        accents,
+        fps: clock.fps,
+        rationalFps: clock.rationalFps,
+        rate: clock.sampleRate ?? 44100,
+    })));
 }
 
 /** Reference a declared design role, e.g. `colorToken('accent') === '$accent'`. */

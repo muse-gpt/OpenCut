@@ -472,8 +472,8 @@ if (command === 'preview') {
     if (fromArg !== undefined && toArg !== undefined) {
         // An interval preview is a frame sequence: `--out` is the directory and
         // frames are numbered from zero like `render --from/--to`.
-        const start = secondsToFrame(fromArg, film.fps, '--from');
-        const end = secondsToFrame(toArg, film.fps, '--to');
+        const start = secondsToFrame(fromArg, film.rate, '--from');
+        const end = secondsToFrame(toArg, film.rate, '--to');
         if (end <= start) {
             fail(`preview --from ${fromArg} must be earlier than --to ${toArg}`, 2);
         }
@@ -496,7 +496,7 @@ if (command === 'preview') {
         console.log(`frames ${start}..${end} (${frames.length} files) -> ${outArg}`);
         process.exit(0);
     }
-    const frame = atArg !== undefined ? secondsToFrame(atArg, film.fps, '--at') : Math.round(Number(frameArg));
+    const frame = atArg !== undefined ? secondsToFrame(atArg, film.rate, '--at') : Math.round(Number(frameArg));
     try {
         const stats = film.preview(frame, path.resolve(outArg));
         if (args.includes('--json')) {
@@ -908,7 +908,7 @@ if (command === 'diff') {
         console.log('no changes');
         process.exit(0);
     }
-    const seconds = (frame: number): string => (frame / after.fps).toFixed(3).replace(/\.?0+$/, '');
+    const seconds = (frame: number): string => (frame / after.rate).toFixed(3).replace(/\.?0+$/, '');
     for (const [start, end] of diff.rerender) {
         console.log(`re-render frames ${start}–${end} -> open-cut render ${path.basename(script)} --from ${seconds(start)} --to ${seconds(end)}`);
     }
@@ -1261,7 +1261,7 @@ if (command === 'verify') {
     }
     const range =
         fromArg !== undefined && toArg !== undefined
-            ? { startFrame: secondsToFrame(fromArg, film.fps, '--from'), endFrame: secondsToFrame(toArg, film.fps, '--to') }
+            ? { startFrame: secondsToFrame(fromArg, film.rate, '--from'), endFrame: secondsToFrame(toArg, film.rate, '--to') }
             : undefined;
     const stats = (() => {
         try {
@@ -1310,8 +1310,8 @@ const sceneId = flag(args, '--scene');
 if (sceneId !== undefined && from !== undefined) {
     fail('--scene cannot be combined with --from/--to', 2);
 }
-let startFrame = from === undefined ? undefined : Math.round(Number(from) * film.fps);
-let endFrame = to === undefined ? undefined : Math.round(Number(to) * film.fps);
+let startFrame = from === undefined ? undefined : Math.round(Number(from) * film.rate);
+let endFrame = to === undefined ? undefined : Math.round(Number(to) * film.rate);
 if (sceneId !== undefined) {
     try {
         ([startFrame, endFrame] = film.sceneRange(sceneId));

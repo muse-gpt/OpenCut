@@ -800,7 +800,9 @@ export default class WorkbenchPage {
         }
         const report = data.report;
         const offset = report.peakSample / report.sampleRate;
-        const peakTime = report.startFrame / this.session.project.fps + offset;
+        const clock = this.session.project;
+        const rate = clock.rationalFps ? clock.rationalFps[0] / clock.rationalFps[1] : clock.fps;
+        const peakTime = report.startFrame / rate + offset;
         const peakLevel = Math.max(...report.peaks);
         this.audioHint = report.peakSample === null ? "选段静音" :
             "峰值 " + (20 * Math.log10(peakLevel)).toFixed(1) + " dBFS · 全片 " + peakTime.toFixed(3) + " s";
@@ -839,8 +841,9 @@ export default class WorkbenchPage {
     syncRange() {
         this.clearAudio();
         const frames = Math.max(0, this.endFrame - this.startFrame);
-        const fps = this.session ? this.session.project.fps : 30;
-        this.rangeHint = `${frames} 帧 · ${(frames / fps).toFixed(2)}s`;
+        const clock = this.session ? this.session.project : null;
+        const rate = clock ? (clock.rationalFps ? clock.rationalFps[0] / clock.rationalFps[1] : clock.fps) : 30;
+        this.rangeHint = `${frames} 帧 · ${(frames / rate).toFixed(2)}s`;
     }
 
     onStartInput(event) {
