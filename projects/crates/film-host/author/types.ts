@@ -473,6 +473,10 @@ export interface NarrationSpec extends AudioRoute {
 export type SfxFamily = 'whoosh' | 'impact' | 'riser' | 'tick' | 'glitch' | 'sub' | 'ambience' | 'sparkle'
     | 'wing' | 'flock' | 'valley-wind' | 'stylus';
 
+/** Contact surface shading a Foley hit, from the shared capability table.
+ *  Only `impact` and `tick` accept a material; the core rejects others. */
+export type SfxMaterial = 'neutral' | 'wood' | 'metal' | 'glass' | 'stone' | 'cloth' | 'water' | 'paper';
+
 /**
  * One synthesized effect placed at `at` frames. Name either `kind` (a family)
  * or `preset` (a catalogue name) — never both — and any optional parameter
@@ -487,6 +491,8 @@ export interface SfxSpec extends AudioRoute {
     /** Room the source stands in. Omitted keeps the legacy direct-plus-fixed
      *  reflection waveform; declared, early reflections follow the geometry. */
     room?: { size?: number; damp?: number };
+    /** Contact surface of a Foley hit. Only `impact` and `tick` accept it. */
+    material?: SfxMaterial;
     /** Performed start in seconds. May precede the first frame. */
     onset?: number;
     at: number;

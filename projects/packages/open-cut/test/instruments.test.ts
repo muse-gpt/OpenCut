@@ -19,3 +19,20 @@ test('brass-section, reed-pipe and fm-bell synthesize through the film bed', () 
         assert.ok(statSync(out).size > 4096, `${instrument} rendered audible audio`);
     }
 });
+
+/** The core material table must be authorable through the shared bed. */
+test('contact materials reach the bed and unsupported families refuse', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'cut-materials-'));
+    const bed = (material: string): Buffer => {
+        const film = new Film({ width: 64, height: 36, fps: 30 }).scene({ duration: 1, items: [] });
+        film.audio({ sfx: [{ at: 0.2, kind: 'impact', material }] });
+        const out = path.join(dir, `${material}.wav`);
+        film.renderAudio(out);
+        return readFileSync(out);
+    };
+    assert.notDeepEqual(bed('metal'), bed('wood'), 'the bed must hear the surface');
+    assert.notDeepEqual(bed('neutral'), bed('glass'), 'a declared glass differs from neutral');
+    const film = new Film({ width: 64, height: 36, fps: 30 }).scene({ duration: 1, items: [] });
+    film.audio({ sfx: [{ at: 0.2, kind: 'whoosh', material: 'metal' }] });
+    assert.throws(() => film.renderAudio(path.join(dir, 'bad.wav')), undefined, 'a whoosh cannot wear a material');
+});

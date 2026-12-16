@@ -129,6 +129,7 @@ fn preset_and_family_are_mutually_exclusive_and_presets_resolve() {
         path: Vec::new(),
         room: None,
         layers: None,
+        material: None,
         family: None,
         preset: Some("impact-deep".into()),
         duration: None,
