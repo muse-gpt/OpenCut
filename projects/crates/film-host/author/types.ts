@@ -562,7 +562,10 @@ export type InstrumentName =
     | 'bronze-bell'
     | 'membrane-kick'
     | 'glide-bass'
-    | 'finger-pluck';
+    | 'finger-pluck'
+    | 'brass-section'
+    | 'reed-pipe'
+    | 'fm-bell';
 
 /** One instrument hit placed at `at` frames (`note` is a MIDI number). */
 export interface NoteSpec extends AudioRoute {
