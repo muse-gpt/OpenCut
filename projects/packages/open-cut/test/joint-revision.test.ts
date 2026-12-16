@@ -91,6 +91,42 @@ test('an instance edit changes its scenes and leaves the independent shot alone'
     }
 });
 
+test('a longer word and an extended pause propagate to cues and highlights downstream', () => {
+    const film = new Film({ width: 96, height: 64, fps: 30, rationalFps: [30000, 1001] }).scene({ duration: 2, items: [] });
+    const words = [
+        { text: '蓄水', startMs: 0, endMs: 400 },
+        { text: '到达', startMs: 420, endMs: 700 },
+        { text: '阈值', startMs: 760, endMs: 1000 },
+    ];
+    const base = film.narration({ src: 'fixture.wav', words });
+    const baseCues = film.cuesFromWords(words, { minFrames: 4 });
+    const baseKaraoke = film.karaokeFromWords('蓄水到达阈值', words, '#ffffff');
+
+    // Only the pause before the last word widens; the first two words stand.
+    const editedWords = [
+        { text: '蓄水', startMs: 0, endMs: 400 },
+        { text: '到达', startMs: 420, endMs: 700 },
+        { text: '阈值', startMs: 1100, endMs: 1340 },
+    ];
+    const edited = film.narration({ src: 'fixture.wav', words: editedWords, pauses: [{ before: 2, frames: 6 }] });
+    const editedCues = film.cuesFromWords(editedWords, { minFrames: 4 });
+    const editedKaraoke = film.karaokeFromWords('蓄水到达阈值', editedWords, '#ffffff');
+
+    assert.deepEqual(edited.words[0]!.range, base.words[0]!.range, 'the untouched first word keeps its frames');
+    assert.deepEqual(edited.words[1]!.range, base.words[1]!.range, 'the untouched second word keeps its frames');
+    assert.ok(edited.words[2]!.range[0] > base.words[2]!.range[0] + 6, 'the widened pause moves the tail word');
+    assert.ok(edited.clips.length > 1, 'an inserted pause splits the recorded tail into clips');
+    assert.notDeepEqual(
+        editedCues.map((cue) => cue.range),
+        baseCues.map((cue) => cue.range),
+        'cue ranges follow the edited alignment',
+    );
+    assert.ok(baseCues[0]!.text.startsWith(editedCues[0]!.text), 'the first line keeps its head');
+    assert.ok(editedCues.length > baseCues.length, 'the widened measured pause starts a new line');
+    assert.equal(editedKaraoke.segments[0]!.atFrame, baseKaraoke.segments[0]!.atFrame, 'the first highlight still starts with the recording');
+    assert.notEqual(editedKaraoke.segments[2]!.atFrame, baseKaraoke.segments[2]!.atFrame, 'the later highlight follows the edit');
+});
+
 test('the reopened project reproduces every frame and every sample byte for byte', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'cut-joint-reopen-'));
     try {
