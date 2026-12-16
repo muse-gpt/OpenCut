@@ -22,7 +22,7 @@
     ],
     "scripts": {
         "build": "node ../../crates/film-host/stage.mjs && tsc -p tsconfig.json",
-        "test": "node --test test/dsl.test.ts test/audio-audition.test.ts test/capabilities.test.ts test/session.test.ts test/alignment.test.ts test/sfx-room.test.ts test/motion-curve.test.ts test/rational-clock.test.ts test/instruments.test.ts",
+        "test": "node --test test/dsl.test.ts test/audio-audition.test.ts test/capabilities.test.ts test/session.test.ts test/alignment.test.ts test/sfx-room.test.ts test/motion-curve.test.ts test/rational-clock.test.ts test/instruments.test.ts test/joint-revision.test.ts",
         "typecheck": "node ../../crates/film-host/stage.mjs && tsc -p tsconfig.json --noEmit"
     },
     "keywords": [
