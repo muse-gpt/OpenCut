@@ -138,6 +138,10 @@ interface CueEntry {
     absolute: [number, number] | null;
     text: string;
     speaker: string | null;
+    /** Timing judgement behind the cue: manual confirmation or an estimate. */
+    timing: { kind: string; basis: string } | null;
+    /** Source or evidence the cue's text was checked against. */
+    source: string | null;
 }
 
 /** A review annotation kept beside the film, so a note never edits the source. */
@@ -212,7 +216,15 @@ function shotIndex(film: Film): { shots: ShotEntry[]; cues: CueEntry[] } {
         };
     });
     const cues: CueEntry[] = rawCues.map((entry) => {
-        const cue = entry as { id: string; shot: string; range: [number, number]; text: string; speaker?: string };
+        const cue = entry as {
+            id: string;
+            shot: string;
+            range: [number, number];
+            text: string;
+            speaker?: string;
+            timing?: { kind: string; basis: string };
+            source?: string;
+        };
         const shot = shots.find((item) => item.id === cue.shot);
         const base = shot && shot.range ? shot.range[0] : null;
         return {
@@ -222,6 +234,8 @@ function shotIndex(film: Film): { shots: ShotEntry[]; cues: CueEntry[] } {
             absolute: base === null ? null : [base + cue.range[0], base + cue.range[1]],
             text: cue.text,
             speaker: cue.speaker ?? null,
+            timing: cue.timing ?? null,
+            source: cue.source ?? null,
         };
     });
     return { shots, cues };
@@ -275,6 +289,10 @@ function sessionFor(
             assets: assetList.length,
             tasks: Array.isArray(book.tasks) ? book.tasks.length : 0,
             delivery: Array.isArray(book.delivery) ? book.delivery.length : 0,
+            // The review identity must follow the judgement, not the counts:
+            // task parameters and delivery rules belong to what was approved.
+            taskPlan: Array.isArray(book.tasks) ? book.tasks : [],
+            deliveryRules: Array.isArray(book.delivery) ? book.delivery : [],
             shotList,
             cueList,
             assetList,

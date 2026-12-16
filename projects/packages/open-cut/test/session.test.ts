@@ -240,3 +240,36 @@ test('the session command writes a snapshot for a project directory', () => {
     assert.equal(second.path, first.path, 'an unchanged project must reuse the same snapshot path');
     assert.equal(readFileSync(second.path, 'utf8'), stored);
 });
+
+test('a changed timing basis invalidates the review revision and keeps the picture', () => {
+    const fixture = path.join(packageRoot, 'test', 'fixtures', 'session-project');
+    const cli = path.join(packageRoot, 'dist', 'cli.js');
+    const source = path.join(fixture, 'film.mjs');
+    const original = readFileSync(source, 'utf8');
+    const run = (): { revision: string; irDigest: string; timing: unknown; path: string } => {
+        const answer = JSON.parse(execFileSync(process.execPath, [cli, 'session', fixture, '--json'], {
+            cwd: packageRoot,
+            encoding: 'utf8',
+        }));
+        return {
+            revision: answer.session.revision,
+            irDigest: answer.session.project.irDigest,
+            timing: answer.session.production.cueList[0].timing,
+            path: answer.path,
+        };
+    };
+
+    try {
+        const manual = run();
+        assert.deepEqual(manual.timing, { kind: 'manual', basis: 'fixture' });
+        writeFileSync(source, original.replace("kind: 'manual', basis: 'fixture'", "kind: 'estimated', basis: 'model'"));
+        const estimated = run();
+        assert.deepEqual(estimated.timing, { kind: 'estimated', basis: 'model' });
+        assert.notEqual(estimated.revision, manual.revision, 'the approval identity follows the timing judgement');
+        assert.notEqual(estimated.path, manual.path);
+        assert.equal(estimated.irDigest, manual.irDigest, 'the picture itself is unchanged and may be reused');
+    }
+    finally {
+        writeFileSync(source, original);
+    }
+});

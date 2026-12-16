@@ -92,6 +92,10 @@ export interface SessionCue {
     absolute: [number, number] | null;
     text: string;
     speaker: string | null;
+    /** Timing judgement behind the cue; part of the review identity. */
+    timing: { kind: string; basis: string } | null;
+    /** Source or evidence the cue's text was checked against. */
+    source: string | null;
 }
 
 /** Compiled project facts a snapshot carries, without the item tree. */
@@ -117,6 +121,10 @@ export interface SessionProduction {
     assets: number;
     tasks: number;
     delivery: number;
+    /** Full task parameters and delivery rules: the review identity follows
+     *  what was approved, not how many entries happened to be declared. */
+    taskPlan: unknown[];
+    deliveryRules: unknown[];
     shotList: SessionShot[];
     cueList: SessionCue[];
     assetList: SessionAsset[];
