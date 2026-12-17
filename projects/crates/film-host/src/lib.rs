@@ -8,9 +8,11 @@ use wae::{CallContext, Env, Error, JsValue, Result};
 
 /// Project speech timing and audio splits through the shared narration clock.
 ///
-/// Argument: `{ words, at?, fps, rationalFps?, pauses? }`. The words project
-/// through the same rational time base as cues and accents; the integer `fps`
-/// is only a display hint and a fallback when no rational base is declared.
+/// Argument: `{ words, at?, fps, rationalFps?, pauses? }`. The answer carries
+/// placed words `{ text, range }`; cues, karaoke and picture actions consume
+/// these ranges instead of projecting the measured milliseconds again. The
+/// integer `fps` is only a display hint and a fallback when no rational base is
+/// declared.
 pub fn project_narration(ctx: CallContext) -> Result<JsValue> {
     use media::audio::narration::{Pause, project};
     let input = ctx.args().first().ok_or_else(|| Error::new("missing narration"))?.as_string()?;
@@ -109,7 +111,6 @@ fn alignment_style(request: &AlignRequest) -> media::scene::subtitle::SubtitleSt
 /// Keys an alignment request may carry, in the wire spelling `toWire` produces.
 const ALIGN_KEYS: &[&str] = &[
     "words",
-    "at",
     "fps",
     "rational_fps",
     "max_chars",
@@ -122,13 +123,12 @@ const ALIGN_KEYS: &[&str] = &[
     "color",
 ];
 
-/// One alignment request: measured words plus the project clock.
+/// One alignment request: already placed words plus the project clock.
 ///
 /// `film-host` keeps `serde_json` only, so the request is read field by field:
 /// a misspelt member is an error instead of a silently defaulted limit.
 struct AlignRequest {
-    words: Vec<media::voice::WordTiming>,
-    at: u32,
+    words: Vec<media::voice::PlacedWord>,
     fps: u32,
     rational_fps: Option<(u32, u32)>,
     max_chars: Option<usize>,
@@ -136,7 +136,7 @@ struct AlignRequest {
     min_frames: Option<u32>,
     max_cps: Option<f32>,
     avoid: Option<bool>,
-    /// A measured gap at or above this many milliseconds starts a new cue.
+    /// A frame gap at or above this many milliseconds starts a new cue.
     gap_ms: Option<u64>,
     content: Option<String>,
     color: Option<String>,
@@ -152,7 +152,7 @@ impl AlignRequest {
             }
         }
         let words = object.get("words").ok_or_else(|| Error::new("invalid_input: alignment needs `words`"))?;
-        let words: Vec<media::voice::WordTiming> =
+        let words: Vec<media::voice::PlacedWord> =
             serde_json::from_value(words.clone()).map_err(|e| Error::new(format!("invalid alignment words: {e}")))?;
         let count = |key: &str| -> Result<Option<usize>> {
             match object.get(key) {
@@ -173,7 +173,6 @@ impl AlignRequest {
         let rational = wire_rational_fps(object)?;
         Ok(Self {
             words,
-            at: number("at")?.unwrap_or(0),
             fps: number("fps")?.unwrap_or(0),
             rational_fps: rational,
             max_chars: count("max_chars")?,
@@ -207,34 +206,36 @@ impl AlignRequest {
     }
 }
 
-/// Break measured word boundaries into subtitle lines in absolute project frames.
+/// Break placed word ranges into subtitle lines in absolute project frames.
 ///
-/// Argument: `{ words, at?, fps, rationalFps?, maxChars?, maxLines?, minFrames?,
-/// maxCps?, avoid?, gapMs? }`. Returns `{ cues: [{ range, lines, text }] }`.
-/// A word is never cut: breaks only follow a measured pause or the character
+/// Argument: `{ words, fps, rationalFps?, maxChars?, maxLines?, minFrames?,
+/// maxCps?, avoid?, gapMs? }`, where `words` are the `{ text, range }` records
+/// answered by `projectNarration`. Returns `{ cues: [{ range, lines, text }] }`.
+/// A word is never cut: breaks only follow a placed pause or the character
 /// budget, and wrapping plus the reading limits reuse the export rules.
 pub fn align_cues(ctx: CallContext) -> Result<JsValue> {
-    use media::scene::subtitle::align_cues;
+    use media::scene::subtitle::align_cues_placed;
     let input = ctx.args().first().ok_or_else(|| Error::new("missing alignment"))?.as_string()?;
     let request = AlignRequest::parse(&input)?;
     let style = alignment_style(&request);
-    let cues = align_cues(&request.words, request.at, request.time_base()?, &style, request.gap_ms.unwrap_or(300))
+    let cues = align_cues_placed(&request.words, request.time_base()?, &style, request.gap_ms.unwrap_or(300))
         .map_err(core_error)?;
     json_to_js(ctx.env(), &json!({ "cues": cues }))
 }
 
-/// Map measured word boundaries onto the highlight ranges `text({ karaoke })` takes.
+/// Map placed word ranges onto the highlight ranges `text({ karaoke })` takes.
 ///
-/// Argument: `{ content, words, at?, fps, rationalFps?, color }`. Returns
+/// Argument: `{ content, words, color }`, where `words` are the `{ text, range }`
+/// records answered by `projectNarration`. Returns
 /// `{ color, segments: [{ start, end, atFrame }] }`: `start`/`end` are Unicode
-/// scalar indices into the content and `atFrame` is a global project frame.
+/// scalar indices into the content and `atFrame` is the placed frame range start.
 pub fn align_karaoke(ctx: CallContext) -> Result<JsValue> {
-    use media::scene::subtitle::align_karaoke;
+    use media::scene::subtitle::align_karaoke_placed;
     let input = ctx.args().first().ok_or_else(|| Error::new("missing karaoke request"))?.as_string()?;
     let request = AlignRequest::parse(&input)?;
     let content = request.content.as_deref().ok_or_else(|| Error::new("invalid_input: karaoke needs `content`"))?;
     let color = request.color.as_deref().ok_or_else(|| Error::new("invalid_input: karaoke needs `color`"))?;
-    let spec = align_karaoke(content, &request.words, request.at, request.time_base()?, color).map_err(core_error)?;
+    let spec = align_karaoke_placed(content, &request.words, color).map_err(core_error)?;
     let segments: Vec<serde_json::Value> = spec
         .segments
         .iter()

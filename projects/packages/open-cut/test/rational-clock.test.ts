@@ -9,9 +9,10 @@ const words = [{ text: '阈值', startMs: 600_000, endMs: 601_000 }];
 
 test('narration, cues and karaoke project one word onto one rational frame', () => {
     const film = new Film({ width: 64, height: 36, fps: 30, rationalFps: ntsc }).scene({ duration: 10.01, items: [] });
-    assert.deepEqual(film.narration({ src: 'fixture.wav', words }).words[0]!.range, [17982, 18012]);
-    assert.deepEqual(film.cuesFromWords(words)[0]!.range, [17982, 18012]);
-    assert.equal(film.karaokeFromWords('阈值', words, '#ffffff').segments[0]!.atFrame, 17982);
+    const take = film.narration({ src: 'fixture.wav', words });
+    assert.deepEqual(take.words[0]!.range, [17982, 18012]);
+    assert.deepEqual(film.cuesFromWords(take.words)[0]!.range, [17982, 18012]);
+    assert.equal(film.karaokeFromWords('阈值', take.words, '#ffffff').segments[0]!.atFrame, 17982);
 });
 
 test('accent projection follows the declared rational base, not the hint', () => {

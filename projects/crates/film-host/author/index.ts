@@ -25,6 +25,7 @@ export type {
     NodeOptions,
     PanelInput,
     PathOptions,
+    PlacedWord,
     ProductionInput,
     SceneInput,
     ShapeOptions,

@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 film-host = { path = "../film-host" }
-media = { workspace = true, features = ["gpu-wgsl"] }
+media = { workspace = true, features = ["gpu-compositor-wgsl"] }
 serde_json = { workspace = true }
 wae = { workspace = true }
 

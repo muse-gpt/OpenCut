@@ -7,9 +7,9 @@
 //! helpers (`sin_cos` contraction, `hypot` vs `sqrt`) can land a rounding
 //! cast on the other side of a half.
 
-use media_gpu::GpuCompositor;
+use media_gpu_compositor::GpuCompositor;
 use media_image::Frame;
-use media_post::Vignette;
+use media_post_processing::Vignette;
 use media_raster::Paint;
 
 /// A deterministic test frame with structure in all three channels.
@@ -36,7 +36,7 @@ fn compositor() -> Option<GpuCompositor> {
     match GpuCompositor::new() {
         Ok(compositor) => Some(compositor),
         Err(_) => {
-            let probe = media_gpu::probe_gpu();
+            let probe = media_gpu_compositor::probe_gpu();
             if probe.device_type.as_deref() == Some("software") {
                 eprintln!("SKIP gpu parity: software adapter ({})", probe.adapter_name.as_deref().unwrap_or("unknown"));
                 return None;

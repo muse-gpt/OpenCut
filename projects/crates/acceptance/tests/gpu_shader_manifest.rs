@@ -5,8 +5,8 @@
 // compositor operator. Runs without a GPU on every platform.
 // `media-gpu` is pinned with the `wgsl` feature below, so the bundles exist.
 
-use media_gpu::ShaderBundle;
-use media_gpu::{FRAME_ELEMENTS, STOP_ELEMENTS, shader_bundles};
+use media_gpu_compositor::ShaderBundle;
+use media_gpu_compositor::{FRAME_ELEMENTS, STOP_ELEMENTS, shader_bundles};
 
 fn bundles() -> Vec<ShaderBundle> {
     shader_bundles().unwrap_or_else(|error| panic!("{error}"))

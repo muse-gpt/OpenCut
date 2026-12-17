@@ -110,12 +110,15 @@ const words = [
     { text: '阈值', startMs: 760, endMs: 1000 },
 ];
 
+// 一次编排：旁白、字幕与高亮共用同一组已放置词范围。
+const take = film.narration({ src: 'voice.wav', words });
+
 // 绝对工程帧；写回生产册时减去场景起点。
-const cues = film.cuesFromWords(words, { gapMs: 200, maxChars: 18, minFrames: 12 });
+const cues = film.cuesFromWords(take.words, { gapMs: 200, maxChars: 18, minFrames: 12 });
 film.production({ cues: cues.map((cue, index) => ({ id: `c${index}`, shot: 's1', range: cue.range, text: cue.text, timing: { kind: 'measured', source: 'tts' } })) });
 
 // 直接给 text({ karaoke }) 用。
-const highlight = film.karaokeFromWords('蓄水到达阈值。', words, '#7aa2ff');
+const highlight = film.karaokeFromWords('蓄水到达阈值。', take.words, '#7aa2ff');
 film.scene({ duration: 1, items: [text({ at: 0, dur: 1, content: '蓄水到达阈值。', size: 10, y: 0.5, karaoke: highlight })] });
 ```
 

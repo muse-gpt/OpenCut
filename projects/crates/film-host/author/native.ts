@@ -392,7 +392,7 @@ export interface FilmBinding {
     /** What this native build can actually do, probed once per call. */
     capabilities(): HostCapabilities;
     projectNarration(input: string): {
-        words: Array<[number, number]>;
+        words: Array<{ text: string; range: [number, number] }>;
         segments: Array<{ at: number; offset: number; duration: number | null }>;
     };
     projectAccents(score: string): Array<{ contact: number; onset: number; frame: number; sample: number }>;

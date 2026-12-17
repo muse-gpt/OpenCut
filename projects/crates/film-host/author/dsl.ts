@@ -377,7 +377,13 @@ export interface WordInput {
     endMs: number;
 }
 
-/** Line budget, reading limits and placement for measured cue splitting. */
+/** One measured word placed on the project frame clock by `narration`. */
+export interface PlacedWord {
+    readonly text: string;
+    readonly range: readonly [number, number];
+}
+
+/** Line budget and reading limits for placed-word cue splitting. */
 export interface CueLimits {
     /** Maximum characters per line; defaults to the shared `SubtitleStyle`. */
     maxChars?: number;
@@ -387,10 +393,8 @@ export interface CueLimits {
     minFrames?: number;
     /** Maximum reading speed in characters per second. */
     maxCps?: number;
-    /** A measured gap at or above this many milliseconds starts a new cue. */
+    /** A frame gap at or above this many milliseconds starts a new cue. */
     gapMs?: number;
-    /** Seconds from the film start where the recording begins; defaults to 0. */
-    at?: number;
 }
 
 /** One subtitle group derived from measured speech, in absolute project frames. */
@@ -529,8 +533,10 @@ export class Film {
     }
 
     /** Place an aligned recording and optionally lengthen measured word gaps.
-     *  Use the returned clips in audio() and absolute word ranges in picture
-     *  and subtitle cues. The recording and input timings stay untouched. */
+     *  The returned `words` are the one arranged word range record; use the
+     *  same `words` for `cuesFromWords`, `karaokeFromWords` and picture timing,
+     *  and the returned clips in `audio()`. The recording and input timings
+     *  stay untouched. */
     narration(input: {
         src: string;
         at?: number;
@@ -547,7 +553,7 @@ export class Film {
             pauses: input.pauses ?? [],
         })));
         return {
-            words: plan.words.map((range, index) => ({ text: input.words[index]!.text, range })),
+            words: plan.words as PlacedWord[],
             clips: plan.segments.map(({ at, offset, duration }) => ({
                 src: input.src, at: at / this.rate, offset: offset / this.rate, required: true,
                 track: input.track ?? 'narration', volume: input.volume ?? 1,
@@ -558,36 +564,30 @@ export class Film {
         };
     }
 
-    /** Split measured words into subtitle lines in absolute project frames.
+    /** Split placed words into subtitle lines in absolute project frames.
      *
-     *  A word is never cut: a new line only starts at a measured pause or when
-     *  the character budget would overflow, and wrapping plus the reading
-     *  limits reuse the export rules. Subtract the shot's scene start before
-     *  writing a range into `production({ cues })`. */
-    cuesFromWords(words: readonly WordInput[], limits: CueLimits = {}): MeasuredCue[] {
-        const { at, ...style } = limits;
+     *  Pass the `words` returned by `narration` so inserted pauses reach the
+     *  cues without re-projecting milliseconds. A word is never cut: a new line
+     *  only starts at a placed gap or when the character budget would overflow,
+     *  and wrapping plus the reading limits reuse the export rules. Subtract the
+     *  shot's scene start before writing a range into `production({ cues })`. */
+    cuesFromWords(words: readonly PlacedWord[], limits: CueLimits = {}): MeasuredCue[] {
         return native.alignCues(JSON.stringify(toWire({
             words,
-            at: frames(at ?? 0, this.rate),
             fps: this.fps,
             rationalFps: this.rationalFps,
-            ...style,
+            ...limits,
         }))).cues;
     }
 
-    /** Map measured words onto the highlight ranges `text({ karaoke })` takes.
+    /** Map placed words onto the highlight ranges `text({ karaoke })` takes.
      *
-     *  `content` must contain every word in order: a word the text never
-     *  contains is an error, not a silently dropped highlight. */
-    karaokeFromWords(content: string, words: readonly WordInput[], color: string, at = 0): KaraokeHighlight {
-        return native.alignKaraoke(JSON.stringify(toWire({
-            content,
-            words,
-            at: frames(at, this.rate),
-            fps: this.fps,
-            rationalFps: this.rationalFps,
-            color,
-        })));
+     *  Pass the `words` returned by `narration` so highlights start on the same
+     *  frames as the narration and cues. `content` must contain every word in
+     *  order: a word the text never contains is an error, not a silently
+     *  dropped highlight. */
+    karaokeFromWords(content: string, words: readonly PlacedWord[], color: string): KaraokeHighlight {
+        return native.alignKaraoke(JSON.stringify(toWire({ content, words, color })));
     }
 
     /** Sets the audio bed. `sfx.at`, `voice.at`, `notes.at`, `phrases.at`,

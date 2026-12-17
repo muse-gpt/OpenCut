@@ -41,18 +41,18 @@ fn build(ctx: CallContext) -> Result<JsValue> {
 /// GPU adapter availability and identity, independent of export options.
 #[function(js_name = "gpuStatus")]
 fn gpu_status(ctx: CallContext) -> Result<JsValue> {
-    let info = media::gpu::probe_gpu();
+    let info = media::gpu_compositor::probe_gpu();
     json_to_js(
         ctx.env(),
         &json!({
             "status": match info.status {
-                media::gpu::GpuStatus::Available => "available",
-                media::gpu::GpuStatus::Unavailable => "unavailable",
-                media::gpu::GpuStatus::Disabled => "disabled",
+                media::gpu_compositor::GpuStatus::Available => "available",
+                media::gpu_compositor::GpuStatus::Unavailable => "unavailable",
+                media::gpu_compositor::GpuStatus::Disabled => "disabled",
             },
             "preferred": match info.preferred {
-                media::gpu::CompositorKind::Gpu => "gpu",
-                media::gpu::CompositorKind::Cpu => "cpu",
+                media::gpu_compositor::CompositorKind::Gpu => "gpu",
+                media::gpu_compositor::CompositorKind::Cpu => "cpu",
             },
             "adapterName": info.adapter_name,
             "backend": info.backend,
@@ -341,7 +341,7 @@ fn is_gui_open(ctx: CallContext) -> Result<JsValue> {
 #[function(js_name = "capabilities")]
 fn capabilities(ctx: CallContext) -> Result<JsValue> {
     let codec = media::codec::Capabilities::of_current_platform();
-    let gpu = media::gpu::probe_gpu();
+    let gpu = media::gpu_compositor::probe_gpu();
     json_to_js(
         ctx.env(),
         &json!({
@@ -361,13 +361,13 @@ fn capabilities(ctx: CallContext) -> Result<JsValue> {
             },
             "gpu": {
                 "status": match gpu.status {
-                    media::gpu::GpuStatus::Available => "available",
-                    media::gpu::GpuStatus::Unavailable => "unavailable",
-                    media::gpu::GpuStatus::Disabled => "disabled",
+                    media::gpu_compositor::GpuStatus::Available => "available",
+                    media::gpu_compositor::GpuStatus::Unavailable => "unavailable",
+                    media::gpu_compositor::GpuStatus::Disabled => "disabled",
                 },
                 "preferred": match gpu.preferred {
-                    media::gpu::CompositorKind::Gpu => "gpu",
-                    media::gpu::CompositorKind::Cpu => "cpu",
+                    media::gpu_compositor::CompositorKind::Gpu => "gpu",
+                    media::gpu_compositor::CompositorKind::Cpu => "cpu",
                 },
                 "adapterName": gpu.adapter_name,
                 "backend": gpu.backend,
