@@ -233,6 +233,10 @@ test('an inserted pause moves the rendered marker samples by the exact frame del
         const edited = film.narration({ src: source, words, pauses: [{ before: 2, frames: 6 }] });
         assert.equal(loudFrame(base, 'base.wav'), 1100, 'the recorded marker lands on its measured millisecond');
         assert.equal(loudFrame(edited, 'edited.wav'), 1350, 'six frames at 24 fps move the marker to 1350 ms');
+        const reverted = film.narration({ src: source, words });
+        assert.deepEqual(reverted.words, base.words, 'removing the pause restores the original word ranges');
+        assert.deepEqual(reverted.clips, base.clips, 'removing the pause restores the original clip placements');
+        assert.equal(loudFrame(reverted, 'reverted.wav'), 1100, 'removing the pause restores the marker millisecond');
     }
     finally {
         rmSync(dir, { recursive: true, force: true });
