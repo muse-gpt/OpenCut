@@ -362,6 +362,28 @@ test('an unchanged film asks for neither a re-render nor a re-encode', () => {
     assert.deepEqual(diff.rerender, []);
 });
 
+test('changing a locked shot reports an explicit lock conflict', () => {
+    const build = (purpose: string, locked: boolean, content = 'a'): Film => {
+        const film = new Film({ width: 320, height: 180, fps: 30 });
+        film.scene({ id: 'a', duration: 2, items: [text({ content })] });
+        film.production({ shots: [{ id: 's1', scene: 'a', locked, panels: [{ id: 'p1', range: [0, 30], purpose, composition: 'wide' }] }] });
+        return film;
+    };
+    const panelChange = build('after', false).changesFrom(build('before', true));
+    assert.equal(panelChange.changed, true);
+    assert.ok(
+        panelChange.conflicts.some((entry) => entry.kind === 'panel' && entry.id === 'p1' && entry.shot === 's1'),
+        'a panel edit inside a locked shot is an explicit conflict',
+    );
+    const sceneChange = build('after', false, 'b').changesFrom(build('before', true, 'a'));
+    assert.ok(
+        sceneChange.conflicts.some((entry) => entry.kind === 'scene' && entry.id === 'a' && entry.shot === 's1'),
+        'changing the scene of a locked shot is an explicit conflict',
+    );
+    const unlocked = build('after', false).changesFrom(build('before', false));
+    assert.deepEqual(unlocked.conflicts, []);
+});
+
 test('transform tracks preserve clamp and compile seconds to frames', () => {
     const film = new Film({ width: 320, height: 180, fps: 30 });
     film.scene({

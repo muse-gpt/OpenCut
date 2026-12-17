@@ -331,9 +331,20 @@ export interface FilmChange {
     range: [number, number] | null;
 }
 
+/** One change that touches a shot locked in the previous revision. */
+export interface FilmLockConflict {
+    kind: 'shot' | 'scene' | 'panel' | 'cue';
+    id: string;
+    /** Shot that holds the lock. */
+    shot: string;
+    reason: string;
+}
+
 /** What changed between two builds, and which blocks need a re-render. */
 export interface FilmDiff {
     changes: FilmChange[];
+    /** Explicit conflicts with locked shots in the previous revision. */
+    conflicts: FilmLockConflict[];
     /** Merged absolute ranges of the newer film that changed, in frame order. */
     rerender: Array<[number, number]>;
     /** The audio bed or a delivery profile changed: no frame range moved, but
@@ -1031,6 +1042,60 @@ export class Film {
             changes.push({ kind: 'delivery', id, change: after === undefined ? 'removed' : previously === undefined ? 'added' : 'changed', range: null });
         }
 
+        const lockedBefore = new Map(
+            [...beforeShots.values()]
+                .filter((shot) => shot['locked'] === true)
+                .map((shot) => [shot.id, shot]),
+        );
+        const conflicts: FilmLockConflict[] = [];
+        const addConflict = (kind: FilmLockConflict['kind'], id: string, shotId: string, reason: string) => {
+            if (conflicts.some((entry) => entry.kind === kind && entry.id === id && entry.shot === shotId)) return;
+            conflicts.push({ kind, id, shot: shotId, reason });
+        };
+        if (lockedBefore.size > 0) {
+            for (const shot of lockedBefore.values()) {
+                if (!afterShots.has(shot.id)) addConflict('shot', shot.id, shot.id, 'locked shot was removed');
+            }
+            const beforePanelShot = new Map<string, string>();
+            for (const shot of lockedBefore.values()) {
+                for (const entry of Array.isArray(shot.panels) ? shot.panels : []) {
+                    const panel = entry as RawPanel;
+                    beforePanelShot.set(panel.id, shot.id);
+                }
+            }
+            const afterPanelShot = new Map<string, string>();
+            for (const shot of afterShots.values()) {
+                if (!lockedBefore.has(shot.id)) continue;
+                for (const entry of Array.isArray(shot.panels) ? shot.panels : []) {
+                    const panel = entry as RawPanel;
+                    afterPanelShot.set(panel.id, shot.id);
+                }
+            }
+            const beforeCueShot = new Map<string, string>();
+            for (const [id, cue] of beforeCues) {
+                if (lockedBefore.has(cue.shot)) beforeCueShot.set(id, cue.shot);
+            }
+            const lockedScene = new Map<string, string>();
+            for (const shot of lockedBefore.values()) lockedScene.set(shot.scene, shot.id);
+            for (const change of changes) {
+                if (change.kind === 'shot' && lockedBefore.has(change.id)) {
+                    addConflict('shot', change.id, change.id, 'locked shot content changed');
+                }
+                else if (change.kind === 'scene') {
+                    const shotId = lockedScene.get(change.id);
+                    if (shotId !== undefined) addConflict('scene', change.id, shotId, `locked shot scene was ${change.change}`);
+                }
+                else if (change.kind === 'panel') {
+                    const shotId = beforePanelShot.get(change.id) ?? afterPanelShot.get(change.id);
+                    if (shotId !== undefined) addConflict('panel', change.id, shotId, `locked shot panel was ${change.change}`);
+                }
+                else if (change.kind === 'cue') {
+                    const shotId = beforeCueShot.get(change.id);
+                    if (shotId !== undefined) addConflict('cue', change.id, shotId, `locked shot cue was ${change.change}`);
+                }
+            }
+        }
+
         const blocks = changes
             .filter((change): change is FilmChange & { range: [number, number] } => change.range !== null)
             .map((change) => change.range)
@@ -1045,7 +1110,7 @@ export class Film {
                 rerender.push([block[0], block[1]]);
             }
         }
-        return { changes, rerender, reencode, changed: changes.length > 0 };
+        return { changes, conflicts, rerender, reencode, changed: changes.length > 0 || conflicts.length > 0 };
     }
 
     /** Writes one contact sheet: the middle frame of every panel in a grid. */
