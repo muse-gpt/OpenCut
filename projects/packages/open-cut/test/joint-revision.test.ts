@@ -118,6 +118,46 @@ test('an inserted pause propagates to narration, cues and highlights without rew
     assert.equal(editedKaraoke.segments[2]!.atFrame, 39, 'the highlight starts on the same frame as the narration');
 });
 
+test('a non-zero start, two pauses and integer fps share one arranged word range', () => {
+    const film = new Film({ width: 96, height: 64, fps: 30 }).scene({ duration: 3, items: [] });
+    const words = [
+        { text: '甲', startMs: 0, endMs: 470 },
+        { text: '乙', startMs: 700, endMs: 920 },
+        { text: '丙', startMs: 1150, endMs: 1300 },
+    ];
+    const plan = film.narration({
+        src: 'fixture.wav',
+        at: 3 / 30,
+        words,
+        pauses: [{ before: 1, frames: 9 }, { before: 2, frames: 6 }],
+    });
+    assert.deepEqual(
+        plan.words.map((word) => word.range),
+        [[3, 17], [33, 40], [53, 57]],
+        'non-zero start and both pauses land on whole frames',
+    );
+    assert.deepEqual(
+        plan.clips.map((clip) => Math.round(clip.at * 30)),
+        [3, 30, 49],
+        'the split audio segments start on the same shifted frames',
+    );
+    const cues = film.cuesFromWords(plan.words, { minFrames: 4 });
+    assert.equal(cues[0]!.range[0], 3, 'the first cue starts on the delayed narration');
+    assert.equal(cues[cues.length - 1]!.range[1], 57, 'the last cue ends on the last placed word');
+    const karaoke = film.karaokeFromWords('甲乙丙', plan.words, '#ffffff');
+    assert.deepEqual(
+        karaoke.segments.map((segment) => segment.atFrame),
+        [3, 33, 53],
+        'highlights consume the same non-zero start and both pauses',
+    );
+    const clean = film.narration({ src: 'fixture.wav', words });
+    assert.deepEqual(
+        clean.words.map((word) => word.range),
+        [[0, 14], [21, 28], [35, 39]],
+        'integer 30 fps rounds each boundary once',
+    );
+});
+
 test('the reopened project reproduces every frame and every sample byte for byte', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'cut-joint-reopen-'));
     try {
