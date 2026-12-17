@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -155,6 +155,124 @@ test('a non-zero start, two pauses and integer fps share one arranged word range
         clean.words.map((word) => word.range),
         [[0, 14], [21, 28], [35, 39]],
         'integer 30 fps rounds each boundary once',
+    );
+});
+
+test('an inserted pause moves the rendered marker samples by the exact frame delay', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'cut-joint-marker-'));
+    try {
+        const rate = 44_100;
+        const frames = rate * 2;
+        const pcm = Buffer.alloc(44 + frames * 4);
+        pcm.write('RIFF', 0);
+        pcm.writeUInt32LE(36 + frames * 4, 4);
+        pcm.write('WAVE', 8);
+        pcm.write('fmt ', 12);
+        pcm.writeUInt32LE(16, 16);
+        pcm.writeUInt16LE(1, 20);
+        pcm.writeUInt16LE(2, 22);
+        pcm.writeUInt32LE(rate, 24);
+        pcm.writeUInt32LE(rate * 4, 28);
+        pcm.writeUInt16LE(4, 32);
+        pcm.writeUInt16LE(16, 34);
+        pcm.write('data', 36);
+        pcm.writeUInt32LE(frames * 4, 40);
+        // A 5 ms full-amplitude marker at 1100 ms, silence everywhere else.
+        for (let frame = Math.round(1.1 * rate); frame < Math.round(1.105 * rate); frame += 1) {
+            pcm.writeInt16LE(22000, 44 + frame * 4);
+            pcm.writeInt16LE(22000, 44 + frame * 4 + 2);
+        }
+        const source = path.join(dir, 'marker.wav');
+        writeFileSync(source, pcm);
+
+        const words = [
+            { text: '蓄水', startMs: 0, endMs: 400 },
+            { text: '到达', startMs: 420, endMs: 700 },
+            { text: '阈值', startMs: 1100, endMs: 1340 },
+        ];
+        const film = new Film({ width: 96, height: 64, fps: 24 }).scene({ duration: 4, items: [] });
+        const loudFrame = (plan: { clips: unknown[] }, name: string): number => {
+            film.audio({ clips: plan.clips as never });
+            const out = path.join(dir, name);
+            film.renderAudio(out);
+            const bytes = readFileSync(out);
+            assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF');
+            let cursor = 12;
+            let channels = 2;
+            let sampleRate = rate;
+            let bits = 32;
+            let format = 3;
+            let dataStart = 44;
+            let dataEnd = bytes.length;
+            while (cursor + 8 <= bytes.length) {
+                const id = bytes.subarray(cursor, cursor + 4).toString('ascii');
+                const size = bytes.readUInt32LE(cursor + 4);
+                if (id === 'fmt ') {
+                    format = bytes.readUInt16LE(cursor + 8);
+                    channels = bytes.readUInt16LE(cursor + 10);
+                    sampleRate = bytes.readUInt32LE(cursor + 12);
+                    bits = bytes.readUInt16LE(cursor + 22);
+                }
+                if (id === 'data') {
+                    dataStart = cursor + 8;
+                    dataEnd = Math.min(bytes.length, dataStart + size);
+                    break;
+                }
+                cursor += 8 + size + (size % 2);
+            }
+            assert.ok(sampleRate === rate && channels === 2, `unexpected render format: ${sampleRate}/${channels}`);
+            const step = (bits / 8) * channels;
+            for (let offset = dataStart; offset + step <= dataEnd; offset += step) {
+                const amplitude = format === 3 ? Math.abs(bytes.readFloatLE(offset)) : Math.abs(bytes.readInt16LE(offset)) / 32_768;
+                if (amplitude > 0.05) return Math.round(((offset - dataStart) / step) / sampleRate * 1000);
+            }
+            throw new Error(`${name} has no audible marker`);
+        };
+
+        const base = film.narration({ src: source, words });
+        const edited = film.narration({ src: source, words, pauses: [{ before: 2, frames: 6 }] });
+        assert.equal(loudFrame(base, 'base.wav'), 1100, 'the recorded marker lands on its measured millisecond');
+        assert.equal(loudFrame(edited, 'edited.wav'), 1350, 'six frames at 24 fps move the marker to 1350 ms');
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a long script keeps every word on its shifted frame without drift', () => {
+    const film = new Film({ width: 96, height: 64, fps: 30 }).scene({ duration: 200, items: [] });
+    const glyphs = '甲乙丙丁戊己庚辛壬癸';
+    const words = Array.from({ length: 240 }, (_, index) => ({
+        text: glyphs[index % glyphs.length]!,
+        startMs: index * 500,
+        endMs: index * 500 + 320,
+    }));
+    const pauses = Array.from({ length: 5 }, (_, index) => ({
+        before: (index + 1) * 40,
+        frames: index % 2 === 0 ? 3 : 7,
+    }));
+    const base = film.narration({ src: 'fixture.wav', words });
+    const edited = film.narration({ src: 'fixture.wav', words, pauses });
+    assert.equal(edited.words.length, 240);
+    let shift = 0;
+    for (let index = 0; index < edited.words.length; index += 1) {
+        const pause = pauses.find((entry) => entry.before === index);
+        if (pause) shift += pause.frames;
+        const before = base.words[index]!.range;
+        const after = edited.words[index]!.range;
+        assert.deepEqual(after, [before[0] + shift, before[1] + shift], `word ${index} shifted by ${shift} frames`);
+    }
+    const cues = film.cuesFromWords(edited.words, { minFrames: 4 });
+    assert.equal(cues[0]!.range[0], edited.words[0]!.range[0]);
+    assert.equal(cues[cues.length - 1]!.range[1], edited.words[edited.words.length - 1]!.range[1]);
+    for (let index = 1; index < cues.length; index += 1) {
+        assert.ok(cues[index]!.range[0] >= cues[index - 1]!.range[1], `cue ${index} stays ordered`);
+    }
+    const karaoke = film.karaokeFromWords(words.map((word) => word.text).join(''), edited.words, '#ffffff');
+    assert.deepEqual(
+        karaoke.segments.map((segment) => segment.atFrame),
+        edited.words.map((word) => word.range[0]),
+        'every highlight starts on its placed word after two hundred and forty words',
     );
 });
 
