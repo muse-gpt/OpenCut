@@ -1378,7 +1378,7 @@ if (args.includes('--json')) {
     process.exit(0);
 }
 console.log(
-    `rendered frames ${stats.range[0]}..${stats.range[1]} (${stats.frames} frames, ${(stats.frames / stats.fps).toFixed(1)}s) -> ${stats.out} ` +
+    `rendered frames ${stats.range[0]}..${stats.range[1]} (${stats.frames} frames, ${stats.seconds.toFixed(3)}s) -> ${stats.out} ` +
         `[${stats.backend}, ${Math.round(stats.bytes / 1024)} KiB, project ${stats.projectHash}]`,
 );
 console.log(`fonts: ${stats.fonts.join(', ')}`);

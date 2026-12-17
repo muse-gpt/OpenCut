@@ -731,8 +731,8 @@ export default class WorkbenchPage {
             this.resultCached = data.cached === true;
             this.progressStyle = "width: 100%";
             this.resultPath = String(data.out || "");
-            const seconds = (Number(data.frames) || 0) / (Number(data.fps) || 30);
-            this.resultSummary = `${data.frames} 帧 · ${data.width}x${data.height} · ${seconds.toFixed(2)}s · ${this.formatBytes(data.bytes)}`;
+            const seconds = Number(data.seconds) || 0;
+            this.resultSummary = `${data.frames} 帧 · ${data.width}x${data.height} · ${seconds.toFixed(3)}s · ${this.formatBytes(data.bytes)}`;
             // The URL already carries the cache key, so a changed project is a
             // new URL and an unchanged one can stay browser-cached.
             this.videoUrl = data.url;
