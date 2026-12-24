@@ -138,6 +138,9 @@ jobs:
           fi
           cp "$src" "$out/$named"
 
+      - name: Reject debug builds and missing entries on the release path
+        run: node scripts/ci/check-native-release.mjs --node="projects/packages/open-cut-${{ matrix.short }}/open-cut.${{ matrix.short }}.node"
+
       - name: Upload native artifact
         uses: actions/upload-artifact@v4
         with:

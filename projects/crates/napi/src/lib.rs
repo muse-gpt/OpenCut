@@ -11,10 +11,44 @@ use media::render::{FrameRange, RenderOptions};
 use serde_json::json;
 use wae::{CallContext, Error, JsValue, Result, function};
 
+/// Product identity the loader uses to reject the other brand's sidecar.
+const BRAND: &str = "open-cut";
+
+/// Product-specific entry names, alongside the shared `film-host` entries.
+const LOCAL_ENTRIES: &[&str] = &[
+    "version",
+    "brand",
+    "entries",
+    "build",
+    "gpuStatus",
+    "gpuShaderBundles",
+    "capabilities",
+    "openGui",
+    "pumpEvents",
+    "closeGui",
+    "isGuiOpen",
+];
+
 /// Library version used by `@wae/open-cut` to verify the native binary.
 #[function]
 fn version(ctx: CallContext) -> Result<JsValue> {
     ctx.env().string(env!("CARGO_PKG_VERSION"))
+}
+
+/// Product brand marker. The loader refuses a sidecar that reports a different
+/// brand, so OpenCut can never load an OpenMV binary and vice versa.
+#[function]
+fn brand(ctx: CallContext) -> Result<JsValue> {
+    ctx.env().string(BRAND)
+}
+
+/// ABI revision and the entry names this addon registers. The loader compares
+/// the reported revision and presence of every listed name before first use.
+#[function]
+fn entries(ctx: CallContext) -> Result<JsValue> {
+    let mut manifest = film_host::identity_manifest(BRAND);
+    manifest["localEntries"] = json!(LOCAL_ENTRIES);
+    json_to_js(ctx.env(), &manifest)
 }
 
 /// Build provenance of this binary: crate version and source revision.
@@ -29,11 +63,13 @@ fn build(ctx: CallContext) -> Result<JsValue> {
         ctx.env(),
         &json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "brand": BRAND,
             "sourceRev": env!("OPEN_CUT_SOURCE_REV"),
             "dirty": env!("OPEN_CUT_SOURCE_DIRTY") == "true",
             "mediaRev": env!("OPEN_CUT_MEDIA_REV"),
             "mediaSource": env!("OPEN_CUT_MEDIA_SOURCE"),
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "abiRevision": film_host::ABI_REVISION,
         }),
     )
 }
@@ -340,38 +376,24 @@ fn is_gui_open(ctx: CallContext) -> Result<JsValue> {
 /// promise about a particular project.
 #[function(js_name = "capabilities")]
 fn capabilities(ctx: CallContext) -> Result<JsValue> {
-    let codec = media::codec::Capabilities::of_current_platform();
-    let gpu = media::gpu_compositor::probe_gpu();
+    let facts = film_host::common_codec_gpu();
+    let mut entries: Vec<&str> = film_host::SHARED_ENTRIES.to_vec();
+    entries.extend_from_slice(LOCAL_ENTRIES);
     json_to_js(
         ctx.env(),
         &json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "brand": BRAND,
             "sourceRev": env!("OPEN_CUT_SOURCE_REV"),
+            "dirty": env!("OPEN_CUT_SOURCE_DIRTY") == "true",
             "mediaRev": env!("OPEN_CUT_MEDIA_REV"),
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "abiRevision": film_host::ABI_REVISION,
+            "entries": entries,
             "platform": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
-            "codec": {
-                "imageDecode": codec.image_decode,
-                "videoDecode": codec.video_decode,
-                "audioDecode": codec.audio_decode,
-                "h264Encode": codec.h264_encode,
-                "aacEncode": codec.aac_encode,
-                "portableEncode": codec.portable_encode,
-            },
-            "gpu": {
-                "status": match gpu.status {
-                    media::gpu_compositor::GpuStatus::Available => "available",
-                    media::gpu_compositor::GpuStatus::Unavailable => "unavailable",
-                    media::gpu_compositor::GpuStatus::Disabled => "disabled",
-                },
-                "preferred": match gpu.preferred {
-                    media::gpu_compositor::CompositorKind::Gpu => "gpu",
-                    media::gpu_compositor::CompositorKind::Cpu => "cpu",
-                },
-                "adapterName": gpu.adapter_name,
-                "backend": gpu.backend,
-            },
+            "codec": facts["codec"].clone(),
+            "gpu": facts["gpu"].clone(),
             "gui": cfg!(windows),
             "fonts": "system",
             "features": {
@@ -394,6 +416,8 @@ fn is_gui_alive() -> bool {
 
 film_host::register_film_module![
     version,
+    brand,
+    entries,
     build,
     gpu_status,
     gpu_shader_bundles,

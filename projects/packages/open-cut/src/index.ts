@@ -5,7 +5,8 @@
  * for hosts that want the raw IR path.
  */
 export * from './film/index.js';
-export { native } from './native.js';
+export { native, inspectNative } from './native.js';
+export type { BindingReport } from './film/contract.js';
 export type { BuildInfo, GuiOpenOptions } from './native.js';
 
 import { native } from './native.js';

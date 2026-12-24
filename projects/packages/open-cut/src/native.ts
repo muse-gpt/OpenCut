@@ -3,15 +3,45 @@
  *
  * The N-API module is the only implementation path: CLI and authoring
  * surface both call these functions. Platform packages are optional
- * dependencies; a missing binary produces an actionable error instead of a
- * silent fallback.
+ * dependencies; a missing or mismatched binary produces an actionable error
+ * instead of a silent fallback or a JS re-implementation.
+ *
+ * The loader checks the real resolved path, brand, ABI revision and every
+ * required entry at runtime. A TS type assertion alone cannot prove the
+ * sidecar on disk belongs to this product.
  */
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import type { FilmBinding } from './film/native.js';
+import {
+    SHARED_ENTRY_NAMES,
+    formatDiagnostic,
+    inspectBinding,
+    type BindingReport,
+} from './film/contract.js';
 
 const require = createRequire(import.meta.url);
 export const compositorVariable = 'OPENCUT_COMPOSITOR';
+
+/** Product brand this binding is allowed to load. */
+export const EXPECTED_BRAND = 'open-cut';
+
+/** Product-specific entries the OpenCut addon must register. */
+const LOCAL_ENTRIES = [
+    'version',
+    'brand',
+    'entries',
+    'build',
+    'gpuStatus',
+    'gpuShaderBundles',
+    'capabilities',
+    'openGui',
+    'pumpEvents',
+    'closeGui',
+    'isGuiOpen',
+] as const;
+
+const EXPECTED_ENTRIES: string[] = [...SHARED_ENTRY_NAMES, ...LOCAL_ENTRIES];
 
 /** GPU compositor facts from the native probe (ADR 0005). */
 export interface GpuStatus {
@@ -25,6 +55,7 @@ export interface GpuStatus {
 
 export interface BuildInfo {
     version: string;
+    brand: string;
     sourceRev: string;
     dirty: boolean;
     /** Revision of the `media` package Cargo actually compiled. */
@@ -32,6 +63,7 @@ export interface BuildInfo {
     /** Git source or local path overlay used for that package. */
     mediaSource: string;
     profile: string;
+    abiRevision: number;
 }
 
 /** What the GUI host shows on mount. Owned by the Node side, opaque to native. */
@@ -50,6 +82,9 @@ export interface GuiOpenOptions {
 
 export interface NativeBinding extends FilmBinding {
     version(): string;
+    brand(): string;
+    /** ABI manifest: brand, ABI revision and registered entry names. */
+    entries(): { brand: string; abiRevision: number; entries: string[]; localEntries: string[] };
     build(): BuildInfo;
     gpuStatus(): GpuStatus;
     /** WGSL bundles for the GPU compositor operators, as a JSON string. */
@@ -74,13 +109,30 @@ export function nativeCandidates(): string[] {
     return override ? [override, ...packages] : packages;
 }
 
-function load(): NativeBinding {
+/** Load one candidate and return the raw addon plus its real resolved path. */
+function loadCandidate(specifier: string): { binding: unknown; resolvedPath: string } {
+    const resolvedPath = require.resolve(specifier);
+    const binding = require(specifier);
+    return { binding, resolvedPath };
+}
+
+function load(): { native: NativeBinding; report: BindingReport } {
     const errors: string[] = [];
     for (const candidate of nativeCandidates()) {
         try {
-            return require(candidate) as NativeBinding;
-        }
-        catch (error) {
+            const { binding, resolvedPath } = loadCandidate(candidate);
+            const { ok, report } = inspectBinding({
+                binding,
+                resolvedPath,
+                specifier: candidate,
+                expectedBrand: EXPECTED_BRAND,
+                expectedEntries: EXPECTED_ENTRIES,
+            });
+            if (!ok) {
+                throw new Error(formatDiagnostic(report));
+            }
+            return { native: binding as NativeBinding, report };
+        } catch (error) {
             errors.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
@@ -91,4 +143,15 @@ function load(): NativeBinding {
     );
 }
 
-export const native = load();
+const loaded = load();
+
+/** The loaded native binding; callers must not re-resolve it. */
+export const native = loaded.native;
+
+/**
+ * Runtime contract report for the actually loaded sidecar: real path, version,
+ * provenance, profile, dirty and ABI. Render reports carry the same identity.
+ */
+export function inspectNative(): BindingReport {
+    return loaded.report;
+}

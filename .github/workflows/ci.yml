@@ -35,7 +35,7 @@ jobs:
       # session snapshot, measured alignment and the effect room. They need the
       # Windows painter and decoder, so they run beside the render gate.
       - if: matrix.os == 'windows-latest'
-        run: node --test projects/packages/open-cut/test/dsl.test.ts projects/packages/open-cut/test/audio-audition.test.ts projects/packages/open-cut/test/capabilities.test.ts projects/packages/open-cut/test/session.test.ts projects/packages/open-cut/test/alignment.test.ts projects/packages/open-cut/test/sfx-room.test.ts projects/packages/open-cut/test/motion-curve.test.ts
+        run: node --test projects/packages/open-cut/test/binding-contract.test.ts projects/packages/open-cut/test/dsl.test.ts projects/packages/open-cut/test/audio-audition.test.ts projects/packages/open-cut/test/capabilities.test.ts projects/packages/open-cut/test/session.test.ts projects/packages/open-cut/test/alignment.test.ts projects/packages/open-cut/test/sfx-room.test.ts projects/packages/open-cut/test/motion-curve.test.ts
       # Detailed media regressions migrated out of boost.rs. The scene, motion,
       # types, harness and shader-manifest suites run on every host; GPU parity
       # runs only where a real adapter exists (the Windows full run below).
