@@ -17,22 +17,22 @@ serde_json = "1"
 wae = { git = "https://github.com/doki-land/wae-framework.git", rev = "f92f818fde7174154d77a87b55a5e44b367034c9" }
 # The renderer lives upstream. The revision is pinned to a full 40-character
 # commit so any checkout resolves the exact same source; bump it deliberately.
-media = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
+media = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
 # The acceptance suites exercise the media crates directly: the facade does not
 # re-export the delivery, storyboard and traced-render surfaces.
-media-render = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78", default-features = false, features = ["scene", "layout-export", "trace", "gpu-compositor"] }
-media-codec = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-image = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-scene = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-types = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-harness = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-gpu-compositor = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78", features = ["wgsl"] }
-media-motion = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-post-processing = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-raster = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-audio = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-media-voice = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
-geometry = { git = "https://github.com/oovm/boost.rs.git", rev = "c51ebcd185bac0b3af12df697a675e723aceaf78" }
+media-render = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed", default-features = false, features = ["scene", "layout-export", "trace", "gpu-compositor"] }
+media-codec = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-image = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-scene = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-types = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-harness = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-gpu-compositor = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed", features = ["wgsl"] }
+media-motion = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-post-processing = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-raster = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-audio = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+media-voice = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
+geometry = { git = "https://github.com/oovm/boost.rs.git", rev = "55b7de14905d22c8e153ff0780701a79230122ed" }
 
 [profile.release]
 lto = true

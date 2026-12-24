@@ -24,7 +24,9 @@ jobs:
           node-version: 24
           # No `cache: pnpm` here: lockfiles are intentionally untracked (see
           # .gitignore), and setup-node's pnpm cache requires one.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-07
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: acceptance
