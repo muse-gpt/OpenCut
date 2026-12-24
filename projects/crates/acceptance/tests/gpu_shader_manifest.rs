@@ -20,7 +20,7 @@ fn size_of(bundle: &ShaderBundle, resource: u32) -> u32 {
 fn every_operator_emits_a_wgsl_compute_bundle() {
     let bundles = bundles();
     let names: Vec<&str> = bundles.iter().map(|bundle| bundle.name.as_str()).collect();
-    assert_eq!(names, ["resample", "vignette", "fill", "v_gradient", "radial"]);
+    assert_eq!(names, ["resample", "vignette", "fill", "v_gradient", "radial", "composite_quad"]);
     for bundle in &bundles {
         assert!(bundle.wgsl.contains("@compute"), "{}: {}", bundle.name, bundle.wgsl);
         assert!(bundle.wgsl.contains("@workgroup_size(64)"), "{}", bundle.name);
@@ -67,7 +67,11 @@ fn manifests_bind_the_compositor_resource_ids_in_order() {
 
         // The declared element counts travel with the manifest.
         assert_eq!(size_of(bundle, 0), FRAME_ELEMENTS, "{name} src");
-        assert_eq!(size_of(bundle, 1), STOP_ELEMENTS, "{name} stops");
+        // The texture-quad composite carries the existing backdrop frame on the
+        // read-only `stops` binding, so that capacity is a whole frame; the
+        // gradient painters keep the fixed stop-table capacity instead.
+        let stops_capacity = if name == "composite_quad" { FRAME_ELEMENTS } else { STOP_ELEMENTS };
+        assert_eq!(size_of(bundle, 1), stops_capacity, "{name} stops");
         assert_eq!(size_of(bundle, 2), FRAME_ELEMENTS, "{name} dst");
         assert_eq!(size_of(bundle, 3), FRAME_ELEMENTS, "{name} scratch");
     }
@@ -80,9 +84,11 @@ fn params_manifest_starts_with_count() {
         assert_eq!(offsets[0].name, "count", "{}", bundle.name);
         assert_eq!(offsets[0].byte_offset, 0, "{}", bundle.name);
         assert!(offsets.iter().any(|field| field.name == "uniform_0"), "{}", bundle.name);
-        assert!(offsets.iter().any(|field| field.name == "uniform_11"), "{}", bundle.name);
-        // count + 12 floats, padded to a vec4 word group.
-        assert_eq!(bundle.manifest.param_bytes, 64, "{}", bundle.name);
+        assert!(offsets.iter().any(|field| field.name == "uniform_25"), "{}", bundle.name);
+        // count + 26 declared f32 slots, padded to a vec4 word group
+        // (27 words -> 7 groups -> 112 bytes).
+        assert_eq!(offsets.len(), 1 + 26, "{}", bundle.name);
+        assert_eq!(bundle.manifest.param_bytes, 112, "{}", bundle.name);
         // Offsets are dense and ordered, so a host can pack straight through.
         for (index, field) in offsets.iter().enumerate() {
             assert_eq!(field.byte_offset, index as u32 * 4, "{} {}", bundle.name, field.name);

@@ -61,6 +61,7 @@ fn fill_matches_the_cpu_reference_exactly() {
     let Some(mut gpu) = compositor() else { return };
     let mut frame = test_frame(64, 64);
     gpu.fill(&mut frame, [12, 200, 77, 255]).expect("gpu fill");
+    gpu.sync_to_host(&mut frame).expect("sync fill result to host");
     let mut reference = test_frame(64, 64);
     reference.fill(geometry::Rgba([12, 200, 77, 255]));
     assert_eq!(frame.pixels, reference.pixels, "fill must write the exact bytes");
@@ -72,6 +73,7 @@ fn v_gradient_matches_the_cpu_reference_exactly() {
     let stops = [[8u8, 10, 20, 255], [40, 90, 160, 255], [200, 180, 90, 255]];
     let mut frame = test_frame(64, 48);
     gpu.v_gradient(&mut frame, &stops).expect("gpu v_gradient");
+    gpu.sync_to_host(&mut frame).expect("sync v_gradient result to host");
     let mut reference = test_frame(64, 48);
     let colors: Vec<geometry::Rgba> = stops.iter().map(|c| geometry::Rgba(*c)).collect();
     reference.v_gradient(&colors);
@@ -83,6 +85,7 @@ fn radial_matches_the_cpu_reference_within_one_step() {
     let Some(mut gpu) = compositor() else { return };
     let mut frame = test_frame(64, 48);
     gpu.radial(&mut frame, [12, 18, 38, 255], [4, 6, 12, 255]).expect("gpu radial");
+    gpu.sync_to_host(&mut frame).expect("sync radial result to host");
     let mut reference = test_frame(64, 48);
     reference.radial(geometry::Rgba([12, 18, 38, 255]), geometry::Rgba([4, 6, 12, 255]));
     // The shader may contract `dx*dx + dy*dy` into an fma, moving the sqrt
@@ -96,6 +99,7 @@ fn vignette_matches_the_cpu_reference_within_one_step() {
     let Some(mut gpu) = compositor() else { return };
     let mut frame = test_frame(64, 64);
     gpu.vignette(&mut frame, 0.6).expect("gpu vignette");
+    gpu.sync_to_host(&mut frame).expect("sync vignette result to host");
     let mut reference = test_frame(64, 64);
     Vignette::new(0.6).apply(&mut reference);
     assert!(max_diff(&frame.pixels, &reference.pixels) <= 1, "vignette may differ by at most one display step");
@@ -111,6 +115,7 @@ fn resample_matches_the_cpu_reference_within_one_step() {
     for (zoom, focus, rotate) in [(1.7f32, [0.42, 0.58], 0.0f32), (0.8, [0.5, 0.5], 12.0)] {
         let mut frame = Frame::new(64, 64);
         gpu.resample(&mut frame, &src, zoom, focus, rotate).expect("gpu resample");
+        gpu.sync_to_host(&mut frame).expect("sync resample result to host");
         let mut reference = Frame::new(64, 64);
         reference.resample_from(&src, zoom, focus, rotate);
         assert!(max_diff(&frame.pixels, &reference.pixels) <= 1, "resample zoom={zoom} rotate={rotate} must stay within one display step");
