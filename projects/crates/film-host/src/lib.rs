@@ -6,6 +6,98 @@ use media::render::{FrameRange, RenderOptions, RenderStats};
 use serde_json::json;
 use wae::{CallContext, Env, Error, JsValue, Result};
 
+/// Node-API ABI revision shared by both product bindings.
+///
+/// Bump when the required entry names, their wire shapes, or the provenance /
+/// capabilities contract changes. A loader rejects a binary whose reported
+/// revision differs from the revision the host was compiled against, so a stale
+/// sidecar can never masquerade as the current binding.
+pub const ABI_REVISION: u32 = 1;
+
+/// Shared film entry names registered by [`register_film_module!`].
+///
+/// Product-specific entries (`version`, `build`, `capabilities`, …) are listed
+/// separately by each napi crate; this is the common surface the two bindings
+/// share through this crate.
+pub const SHARED_ENTRIES: &[&str] = &[
+    "projectAccents",
+    "projectNarration",
+    "alignCues",
+    "alignKaraoke",
+    "renderProject",
+    "monitorTracks",
+    "renderAudio",
+    "openAudioAudition",
+    "prepareAudioAuditionSeekIndex",
+    "readAudioAudition",
+    "closeAudioAudition",
+    "previewFrame",
+    "validateProduction",
+    "planTasks",
+    "assetDigest",
+    "writeStoryboard",
+    "writeContactSheet",
+    "inspectDelivery",
+    "checkArchive",
+    "lookupFrame",
+    "writeSeams",
+    "writeSceneOverview",
+    "renderWithSubtitles",
+    "writeComparison",
+    "writeChapters",
+    "reviseCue",
+    "exportSubtitles",
+    "writeTimeline",
+    "writeCoverCandidates",
+    "writeMotionPreview",
+    "previewRange",
+];
+
+/// Identity manifest the loader checks before first use: ABI revision, brand
+/// and the shared entry names. Product crates merge their own entries on top.
+pub fn identity_manifest(brand: &str) -> serde_json::Value {
+    json!({
+        "brand": brand,
+        "abiRevision": ABI_REVISION,
+        "entries": SHARED_ENTRIES,
+    })
+}
+
+/**
+ * Shared codec and GPU facts probed once for both product hosts.
+ *
+ * The probe lives in the neutral media tree, so the two bindings report the
+ * same vocabulary: a `false` codec or an unavailable GPU means the matching
+ * entry point refuses, not that it writes an empty artifact.
+ */
+pub fn common_codec_gpu() -> serde_json::Value {
+    let codec = media::codec::Capabilities::of_current_platform();
+    let gpu = media::gpu_compositor::probe_gpu();
+    json!({
+        "codec": {
+            "imageDecode": codec.image_decode,
+            "videoDecode": codec.video_decode,
+            "audioDecode": codec.audio_decode,
+            "h264Encode": codec.h264_encode,
+            "aacEncode": codec.aac_encode,
+            "portableEncode": codec.portable_encode,
+        },
+        "gpu": {
+            "status": match gpu.status {
+                media::gpu_compositor::GpuStatus::Available => "available",
+                media::gpu_compositor::GpuStatus::Unavailable => "unavailable",
+                media::gpu_compositor::GpuStatus::Disabled => "disabled",
+            },
+            "preferred": match gpu.preferred {
+                media::gpu_compositor::CompositorKind::Gpu => "gpu",
+                media::gpu_compositor::CompositorKind::Cpu => "cpu",
+            },
+            "adapterName": gpu.adapter_name,
+            "backend": gpu.backend,
+        },
+    })
+}
+
 /// Project speech timing and audio splits through the shared narration clock.
 ///
 /// Argument: `{ words, at?, fps, rationalFps?, pauses? }`. The answer carries

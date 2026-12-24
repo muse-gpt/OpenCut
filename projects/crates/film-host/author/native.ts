@@ -373,9 +373,17 @@ export interface GpuCapability {
  */
 export interface HostCapabilities {
     version: string;
+    /** Product brand marker the loader checks against. */
+    brand: string;
     sourceRev: string;
+    /** Whether the checked-out tree had uncommitted changes at build time. */
+    dirty: boolean;
     mediaRev: string;
     profile: string;
+    /** Loader ABI revision the addon was compiled against. */
+    abiRevision: number;
+    /** Entry names registered by this addon. */
+    entries: string[];
     platform: string;
     arch: string;
     codec: CodecCapabilities;
