@@ -12,7 +12,7 @@
  *   open-cut revise <film.mjs|film.ts> --cue id --text "..." [--json]
  *   open-cut chapters <film.mjs|film.ts> --out file.png [--json]
  *   open-cut compare <film.mjs|film.ts> --before <film.mjs|film.ts> --out file.png [--only p1,p2] [--json]
- *   open-cut inspect <file.mp4> [--probes n] [--expected seconds] [--expect-size WxH] [--strict] [--json]
+ *   open-cut inspect <file.mp4> [--probes n] [--time seconds] [--expected seconds] [--expect-size WxH] [--strict] [--json]
  *   open-cut archive <film.mjs|film.ts> [--root dir] [--json]
  *   open-cut scenes <film.mjs|film.ts> --out file.png [--json]
  *   open-cut seams <film.mjs|film.ts> --out file.png [--json]
@@ -1154,7 +1154,7 @@ if (command === 'inspect') {
         fail('inspect requires a delivered file path', 2);
     }
     const probesArg = flag(args, '--probes');
-    const probes = probesArg === undefined ? 8 : Number(probesArg);
+    const probes = probesArg === undefined ? 12 : Number(probesArg);
     if (!Number.isInteger(probes) || probes < 2) {
         fail(`--probes must be an integer of at least 2, got ${probesArg}`, 2);
     }
@@ -1184,6 +1184,17 @@ if (command === 'inspect') {
         fail(`--max-true-peak must be a non-positive dBTP ceiling, got ${peakArg}`, 2);
     }
     const gate = targetLufs === undefined ? undefined : { targetLufs, toleranceLu, maxTruePeakDb };
+    const extraTimes: number[] = [];
+    for (let i = 0; i < args.length; i += 1) {
+        if (args[i] === '--time') {
+            const raw = args[i + 1];
+            const value = Number(raw);
+            if (!Number.isFinite(value) || value < 0) {
+                fail(`--time must be a non-negative seconds value, got ${raw}`, 2);
+            }
+            extraTimes.push(value);
+        }
+    }
     let report: ReturnType<typeof inspectDelivery>;
     try {
         report = inspectDelivery(
@@ -1193,6 +1204,7 @@ if (command === 'inspect') {
             0.5,
             size === null || size === undefined ? undefined : { width: Number(size[1]), height: Number(size[2]) },
             gate,
+            extraTimes.length === 0 ? undefined : extraTimes,
         );
     }
     catch (error) {
@@ -1204,8 +1216,16 @@ if (command === 'inspect') {
         process.exit(args.includes('--strict') && failed ? 1 : 0);
     }
     console.log(`inspected ${report.path} [${report.width}x${report.height}]`);
+    if (report.video) {
+        const video = report.video;
+        const span = video.span_seconds === null ? 'unknown' : `${video.span_seconds.toFixed(2)}s`;
+        console.log(`  video: ${video.frame_count === null ? 'frame count unknown' : `${video.frame_count} frames`}, span ${span} (${video.basis})`);
+    }
     for (const sample of report.samples) {
-        console.log(`  f${sample.index} @${sample.seconds.toFixed(2)}s luma ${sample.mean_luma.toFixed(3)}${sample.frozen ? ' (identical to previous)' : ''}${sample.jump > 0 ? ` jump ${sample.jump.toFixed(2)}` : ''}`);
+        const hit = sample.frame_index === null
+            ? ''
+            : ` -> frame ${sample.frame_index}@${sample.hit_seconds === null ? '?' : sample.hit_seconds.toFixed(2)}s`;
+        console.log(`  f${sample.index} @${sample.seconds.toFixed(2)}s luma ${sample.mean_luma.toFixed(3)}${hit}${sample.frozen ? ' (identical to previous)' : ''}${sample.jump > 0 ? ` jump ${sample.jump.toFixed(2)}` : ''}`);
     }
     if (report.audio) {
         console.log(

@@ -663,12 +663,13 @@ pub fn write_contact_sheet(ctx: CallContext) -> Result<JsValue> {
 
 /// Reopen a delivered file and report what the decoder actually sees.
 ///
-/// Argument: `{ path, probes?, expectedSeconds?, toleranceSeconds? }`. Returns
-/// frame size, sampled-frame luminance, frozen neighbours, audio peak/RMS/
-/// clipping and a suspect list. When `expectedSeconds` is given, the measured
-/// duration is compared with it and a mismatch becomes a suspect naming both
-/// values. Frames are sampled, not counted; a file that does not decode is an
-/// error.
+/// Argument: `{ path, probes?, expectedSeconds?, toleranceSeconds?, times? }`.
+/// Returns frame size, the video track's own time range, sampled-frame
+/// luminance, frozen neighbours, audio peak/RMS/clipping and a suspect list.
+/// When `expectedSeconds` is given, the measured visual duration is compared
+/// with it and a mismatch becomes a suspect naming both values. `times` appends
+/// caller-chosen sample points (seconds) to the default head-and-tail set.
+/// Frames are sampled, not counted; a file that does not decode is an error.
 pub fn inspect_delivery(ctx: CallContext) -> Result<JsValue> {
     let arg = ctx
         .args()
@@ -676,7 +677,8 @@ pub fn inspect_delivery(ctx: CallContext) -> Result<JsValue> {
         .copied()
         .ok_or_else(|| Error::new("inspectDelivery requires an options object"))?;
     let path = arg.get_named("path")?.as_string()?;
-    let probes = optional_u32(arg, "probes")?.unwrap_or(8).max(2) as usize;
+    let probes = optional_u32(arg, "probes")?.unwrap_or(12).max(2) as usize;
+    let extra_times = optional_f64_array(arg, "times")?;
     let gate = match optional_f32(arg, "loudnessTargetLufs")? {
         Some(target_lufs) => Some(media::render::LoudnessGate {
             target_lufs,
@@ -685,7 +687,14 @@ pub fn inspect_delivery(ctx: CallContext) -> Result<JsValue> {
         }),
         None => None,
     };
-    let mut report = media::render::inspect_delivery(std::path::Path::new(&path), probes, media::types::SAMPLE_RATE, gate).map_err(core_error)?;
+    let mut report = media::render::inspect_delivery_with(
+        std::path::Path::new(&path),
+        probes,
+        media::types::SAMPLE_RATE,
+        gate,
+        &extra_times,
+    )
+    .map_err(core_error)?;
     if let Some(expected) = optional_f32(arg, "expectedSeconds")? {
         let tolerance = optional_f32(arg, "toleranceSeconds")?.unwrap_or(0.5);
         if let Some(suspect) = report.duration_suspect(expected as f64, tolerance as f64) {
@@ -1296,6 +1305,39 @@ fn optional_u32(arg: JsValue, name: &str) -> Result<Option<u32>> {
         Err(error) => return Err(error),
     };
     u32::try_from(number).map(Some).map_err(|_| Error::new(format!("{name} must be a non-negative frame index")))
+}
+
+/// Read an optional `number[]` of extra sample times (seconds) from host options.
+///
+/// `undefined` and `null` both mean "no extra points"; a non-array or a
+/// non-numeric entry is a contract violation rather than a silent drop.
+fn optional_f64_array(arg: JsValue, name: &str) -> Result<Vec<f64>> {
+    let value = arg.get_named(name)?;
+    if value.is_undefined()? {
+        return Ok(Vec::new());
+    }
+    // JS `null` fails both number conversions, so like the other option helpers
+    // it means "not set" rather than a contract violation.
+    if value.as_f64().is_err() && value.as_i64().is_err() && !value.is_array()? {
+        return Ok(Vec::new());
+    }
+    if !value.is_array()? {
+        return Err(Error::new(format!("invalid_input: `{name}` must be an array of seconds")));
+    }
+    let mut out = Vec::new();
+    let mut index = 0u32;
+    loop {
+        let item = value.element(index)?;
+        if item.is_undefined()? {
+            break;
+        }
+        let seconds = item
+            .as_f64()
+            .map_err(|_| Error::new(format!("invalid_input: `{name}` entries must be numbers")))?;
+        out.push(seconds);
+        index += 1;
+    }
+    Ok(out)
 }
 
 /// Read an optional string from host options.

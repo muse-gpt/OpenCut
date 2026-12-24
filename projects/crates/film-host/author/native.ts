@@ -272,10 +272,38 @@ export interface CueRevision {
     lines: { ok: true; lines: string[] } | { ok: false; error: string };
 }
 
+/** How the video track's own time range was obtained. */
+export type VideoBasis = "container-index" | "sequential-decode" | "unknown";
+
+/** Facts read back from the video track's own time range, independent of audio. */
+export interface VideoReport {
+    /** Number of decoded video samples, when counted. */
+    frame_count: number | null;
+    /** Declared frame rate as rational numerator/denominator, when known. */
+    frame_rate: [number, number] | null;
+    /** PTS of the first video sample, in seconds, when known. */
+    first_seconds: number | null;
+    /** PTS of the last video sample, in seconds, when known. */
+    last_seconds: number | null;
+    /** Duration of the last video sample, in seconds, when known. */
+    last_duration: number | null;
+    /** Measured visual span: last PTS plus last sample duration, when derivable. */
+    span_seconds: number | null;
+    /** How this range was obtained. */
+    basis: VideoBasis;
+}
+
 /** One sampled frame read back from a delivered file. */
 export interface SampleReport {
     index: number;
+    /** Time the sample was requested at, in seconds. Kept for older consumers; `requested_seconds` carries the same value. */
     seconds: number;
+    /** Time the sample was requested at, in seconds. */
+    requested_seconds: number;
+    /** Decoded frame index of the hit, when the video track was walked. */
+    frame_index: number | null;
+    /** PTS of the actual hit frame, in seconds, when read back. */
+    hit_seconds: number | null;
     /** Mean luminance in `0..=1`. */
     mean_luma: number;
     /** Absolute luminance change from the previous sample; `0` for the first. */
@@ -306,8 +334,10 @@ export interface DeliveryReport {
     width: number;
     height: number;
     samples: SampleReport[];
+    /** Facts from the video track's own time range; `null` when no video track was read. */
+    video: VideoReport | null;
     audio: DeliveryAudio | null;
-    /** Duration the samples covered; `null` when a video-only file has no known duration. */
+    /** Duration the samples covered; taken from the video track, `null` when unknown. */
     span_seconds: number | null;
     /** Advisory findings; empty means nothing looked wrong. */
     suspects: string[];
@@ -442,6 +472,8 @@ export interface FilmBinding {
         loudnessTargetLufs?: number;
         loudnessToleranceLu?: number;
         maxTruePeakDb?: number;
+        /** Extra sample times (seconds) appended to the default head-and-tail set. */
+        times?: number[];
     }): DeliveryReport;
     checkArchive(options: { root: string; production: string }): ArchiveReport;
     renderWithSubtitles(options: { project: string; production: string; out: string } & SubtitleStyle & Pick<RenderOptions, 'compositor'>): RenderResult;

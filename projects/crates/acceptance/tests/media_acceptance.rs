@@ -689,7 +689,7 @@ fn a_crossfade_carries_both_scenes_content_through_the_overlap() {
 // --------------------------------------------------------------- delivery --
 
 /// A delivered file reopens with its real frame size, and a video-only file
-/// reports the unknown duration honestly instead of inventing one.
+/// reports the video track's own head-to-tail span instead of only the opening.
 #[test]
 fn a_delivered_file_reopens_with_its_real_frame_size() {
     let out = render_fixture("inspect-clean.mp4");
@@ -697,8 +697,11 @@ fn a_delivered_file_reopens_with_its_real_frame_size() {
     assert_eq!((report.width, report.height), (160, 90));
     assert_eq!(report.samples.len(), 4);
     assert!(report.audio.is_none(), "a film without audio has no track");
-    assert!(report.span_seconds.is_none(), "without audio the duration is unknown instead of invented");
-    assert!(report.samples.iter().all(|sample| sample.seconds < 2.0), "samples stay near the start of a video-only file");
+    let video = report.video.as_ref().expect("the video track was read back");
+    assert!(video.span_seconds.is_some(), "the video track supplies its own span without relying on audio");
+    assert!(report.span_seconds.is_some(), "the visual span is reported");
+    let last = report.samples.last().expect("samples");
+    assert!(last.seconds >= 1.9, "the tail is sampled, not only the opening: {:?}", report.samples);
     assert!(report.samples.iter().all(|sample| sample.mean_luma > 0.0), "the frames are decoded, not blank");
 }
 
@@ -752,7 +755,7 @@ fn a_silent_track_is_reported_against_the_stated_threshold() {
 
     let report = media_render::delivery::inspect_delivery(&out, 4, media_types::SAMPLE_RATE, None).expect("inspect");
     assert!(report.audio.is_some(), "the silent track is still a track");
-    assert!(report.span_seconds.is_some(), "a track gives the samples a real span");
+    assert!(report.span_seconds.is_some(), "the video track gives the samples a real span");
     assert!(report.suspects.iter().any(|suspect| suspect.contains("silence threshold")), "{:?}", report.suspects);
 
     // The declared length is a separate check from decoding: a short or

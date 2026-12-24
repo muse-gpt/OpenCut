@@ -124,18 +124,21 @@ export function capabilities(): HostCapabilities {
 /**
  * Reopens a delivered file and reports what the decoder actually sees.
  *
- * Frames are sampled at evenly spaced times, so this proves the file decodes
- * there and is not a full frame count. `suspects` is advisory: a dark or held
- * scene is reported, not failed. Pass `expectedSeconds` to also compare the
- * measured length with the length the project declares.
+ * The default sample set spans the video track's own head and tail, so a
+ * silent file that only decoded the opening no longer passes. `suspects` is
+ * advisory: a dark or held scene is reported, not failed. Pass
+ * `expectedSeconds` to also compare the measured length with the length the
+ * project declares; `times` adds caller-chosen sample points (seconds) such as
+ * the frames around a shot boundary.
  */
 export function inspectDelivery(
     path: string,
-    probes = 8,
+    probes = 12,
     expectedSeconds?: number,
     toleranceSeconds = 0.5,
     expectedSize?: { width: number; height: number },
     loudnessGate?: { targetLufs: number; toleranceLu?: number; maxTruePeakDb?: number },
+    times?: number[],
 ): DeliveryReport {
     return native.inspectDelivery({
         path,
@@ -147,6 +150,7 @@ export function inspectDelivery(
         loudnessTargetLufs: loudnessGate?.targetLufs,
         loudnessToleranceLu: loudnessGate?.toleranceLu,
         maxTruePeakDb: loudnessGate?.maxTruePeakDb,
+        times,
     });
 }
 
