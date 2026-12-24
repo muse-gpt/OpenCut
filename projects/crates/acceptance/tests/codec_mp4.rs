@@ -3,7 +3,7 @@
 //! The cases read the public `Muxer` output box by box, exactly as upstream
 //! did; only the import path changed.
 
-use media_codec::{MP4_VIDEO_TIMESCALE, Mp4AudioParams, Mp4Muxer, Mp4VideoParams};
+use data_binary_mp4::mp4::{VIDEO_TIMESCALE, AudioParams, Muxer, VideoParams};
 
 /// Splits one box body into its child boxes.
 fn children(body: &[u8]) -> Vec<([u8; 4], &[u8])> {
@@ -42,16 +42,16 @@ fn find<'a>(src: &'a [u8], path: &[[u8; 4]]) -> Option<&'a [u8]> {
 }
 
 fn sample_file(path: &std::path::Path) {
-    let mut muxer = Mp4Muxer::open(
+    let mut muxer = Muxer::open(
         path,
-        Mp4VideoParams { fourcc: *b"jpeg", width: 32, height: 16, timescale: MP4_VIDEO_TIMESCALE, entry_children: Vec::new() },
-        Some(Mp4AudioParams { fourcc: *b"sowt", sample_rate: 48_000, channels: 2, bits: 16, entry_children: Vec::new() }),
+        VideoParams { fourcc: *b"jpeg", width: 32, height: 16, timescale: VIDEO_TIMESCALE, entry_children: Vec::new() },
+        Some(AudioParams { fourcc: *b"sowt", sample_rate: 48_000, channels: 2, bits: 16, entry_children: Vec::new() }),
     )
     .expect("open muxer");
     let frames: [&[u8]; 3] = [b"frame-one!!", b"frame-two!!", b"frame-three!!!"];
-    muxer.write_video_sample(frames[0], MP4_VIDEO_TIMESCALE / 30, true).expect("keyframe");
-    muxer.write_video_sample(frames[1], MP4_VIDEO_TIMESCALE / 30, false).expect("delta frame");
-    muxer.write_video_sample(frames[2], MP4_VIDEO_TIMESCALE / 30, true).expect("keyframe");
+    muxer.write_video_sample(frames[0], VIDEO_TIMESCALE / 30, true).expect("keyframe");
+    muxer.write_video_sample(frames[1], VIDEO_TIMESCALE / 30, false).expect("delta frame");
+    muxer.write_video_sample(frames[2], VIDEO_TIMESCALE / 30, true).expect("keyframe");
     muxer.write_audio_sample(b"aaaa", 480).expect("audio sample");
     muxer.write_audio_sample(b"bb", 240).expect("audio sample");
     muxer.finish().expect("finish");
@@ -103,7 +103,7 @@ fn lays_out_ftyp_mdat_moov_with_seekable_samples() {
 fn uniform_sizes_collapse_the_size_table() {
     let path = std::env::temp_dir().join("media-codec-mp4-uniform.mp4");
     let mut muxer =
-        Mp4Muxer::open(&path, Mp4VideoParams { fourcc: *b"jpeg", width: 8, height: 8, timescale: MP4_VIDEO_TIMESCALE, entry_children: Vec::new() }, None).expect("open");
+        Muxer::open(&path, VideoParams { fourcc: *b"jpeg", width: 8, height: 8, timescale: VIDEO_TIMESCALE, entry_children: Vec::new() }, None).expect("open");
     for _ in 0..4 {
         muxer.write_video_sample(b"same", 1, true).expect("sample");
     }
@@ -120,7 +120,7 @@ fn uniform_sizes_collapse_the_size_table() {
 fn audio_without_a_track_is_rejected() {
     let path = std::env::temp_dir().join("media-codec-mp4-silent.mp4");
     let mut muxer =
-        Mp4Muxer::open(&path, Mp4VideoParams { fourcc: *b"jpeg", width: 8, height: 8, timescale: MP4_VIDEO_TIMESCALE, entry_children: Vec::new() }, None).expect("open");
+        Muxer::open(&path, VideoParams { fourcc: *b"jpeg", width: 8, height: 8, timescale: VIDEO_TIMESCALE, entry_children: Vec::new() }, None).expect("open");
     let error = muxer.write_audio_sample(b"x", 1).expect_err("must fail");
     assert_eq!(error.code(), "invalid_input");
     muxer.finish().expect("finish");

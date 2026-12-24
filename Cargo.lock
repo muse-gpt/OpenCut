@@ -922,6 +922,10 @@ dependencies = [
 name = "opencut-acceptance"
 version = "0.0.1"
 dependencies = [
+ "data-binary-jpeg",
+ "data-binary-mp4",
+ "data-binary-png",
+ "data-binary-wav",
  "geometry",
  "media-audio",
  "media-codec",

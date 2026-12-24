@@ -11,6 +11,10 @@ description = "Codec-dependent media acceptance suites, run downstream on Window
 [dependencies]
 media-audio = { workspace = true }
 media-codec = { workspace = true }
+data-binary-wav = { workspace = true }
+data-binary-png = { workspace = true }
+data-binary-jpeg = { workspace = true }
+data-binary-mp4 = { workspace = true }
 media-gpu-compositor = { workspace = true }
 media-harness = { workspace = true }
 media-image = { workspace = true }

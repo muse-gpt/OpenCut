@@ -119,7 +119,7 @@ fn embedded_video_audio_lowers_with_the_visual_placement() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("video audio project");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.clips.len(), 1);
     let clip = &plan.clips[0];
     assert_eq!(clip.src, "source.mp4");
@@ -147,7 +147,7 @@ fn embedded_video_audio_uses_the_global_scene_timeline() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("two-scene project");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.clips.len(), 1);
     assert_eq!(plan.clips[0].at_frames, 105, "scene start plus local item start");
     assert_eq!(plan.clips[0].duration_frames, Some(60));
@@ -169,7 +169,7 @@ fn embedded_video_audio_stops_at_the_scene_edge() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("overrun project");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.clips.len(), 1);
     assert_eq!(plan.clips[0].at_frames, 80);
     assert_eq!(plan.clips[0].duration_frames, Some(10), "only the visible part sounds");
@@ -189,7 +189,7 @@ fn embedded_video_audio_speed_and_invalid_speed_are_validated() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("speed project");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.clips[0].speed, 0.5);
     assert_eq!(plan.clips[0].offset_frames, 30);
 
@@ -438,7 +438,7 @@ fn sfx_bed_is_audible_deterministic_and_lowers_from_wire_json() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("openscut wire json");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.sfx.len(), 2);
     let build = || {
         let mut media = media_codec::MediaLibrary::new();
@@ -460,7 +460,7 @@ fn sfx_bed_is_audible_deterministic_and_lowers_from_wire_json() {
     })
     .to_string();
     let project = serde_json::from_str::<media_scene::Project>(&bad).expect("wire json parses");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     let mut media = media_codec::MediaLibrary::new();
     let error =
         media_audio::build_audio(&plan, &mut media, media_codec::DecodeLimits::unbounded()).expect_err("unknown kind must fail explicitly");
@@ -495,10 +495,11 @@ fn voice_bed_is_synthesized_from_wire_json() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("wire json");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.voice.len(), 1, "the song must lower to a voice placement");
     assert_eq!(plan.voice[0].at_frames, 15);
-    assert!((plan.voice[0].song.tempo_bpm - 120.0).abs() < 1e-6, "tempoBpm must survive the wire");
+    assert!((plan.voice[0].volume - 0.9).abs() < 1e-6, "volume must survive the wire");
+    assert!(!plan.voice[0].samples.is_empty(), "the song must have rendered to samples");
     let mut media = media_codec::MediaLibrary::new();
     let bed = media_audio::build_audio(&plan, &mut media, media_codec::DecodeLimits::unbounded()).expect("bed");
     let start = 15 * plan.sample_rate as usize / 30;
@@ -524,7 +525,7 @@ fn instrument_notes_and_grooves_lower_from_wire_json() {
     })
     .to_string();
     let project: media_scene::Project = serde_json::from_str(&json).expect("wire json");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     assert_eq!(plan.patterns.len(), 1);
     assert_eq!(plan.notes.len(), 2);
     assert_eq!(plan.patterns[0].at_frames, 0);
@@ -539,7 +540,7 @@ fn instrument_notes_and_grooves_lower_from_wire_json() {
     })
     .to_string();
     let project = serde_json::from_str::<media_scene::Project>(&bad).expect("wire json");
-    let plan = lower_audio(&project);
+    let plan = lower_audio(&project).expect("lower audio");
     let mut media = media_codec::MediaLibrary::new();
     let error =
         media_audio::build_audio(&plan, &mut media, media_codec::DecodeLimits::unbounded()).expect_err("unknown instrument must fail");
@@ -646,7 +647,7 @@ fn source_crop_selects_the_source_rectangle_before_fitting() {
             pixels.extend_from_slice(&colors[index]);
         }
     }
-    media_codec::write_png(&image, 4, 4, &pixels).expect("write quadrants");
+    data_binary_png::write_png(&image, 4, 4, &pixels).expect("write quadrants");
 
     let project = |crop: serde_json::Value| {
         serde_json::json!({
@@ -684,7 +685,7 @@ fn animated_crop_moves_the_source_window_over_time() {
             pixels.extend_from_slice(&colors[usize::from(y >= 2) * 2 + usize::from(x >= 2)]);
         }
     }
-    media_codec::write_png(&image, 4, 4, &pixels).expect("write quadrants");
+    data_binary_png::write_png(&image, 4, 4, &pixels).expect("write quadrants");
     let project = serde_json::json!({
         "width": 64, "height": 64, "fps": 30, "duration_frames": 30,
         "scenes": [{ "start": 0, "duration": 30,
@@ -731,7 +732,7 @@ fn preflight_honours_cancellation() {
     let out = dir.join("cancelled-preflight.mp4");
     let _ = std::fs::remove_file(&out);
     let image = dir.join("cancel-fixture.png");
-    media_codec::write_png(&image, 8, 8, &vec![0x40u8; 8 * 8 * 4]).expect("write png");
+    data_binary_png::write_png(&image, 8, 8, &vec![0x40u8; 8 * 8 * 4]).expect("write png");
     let film = serde_json::json!({
         "width": 64, "height": 64, "fps": 15, "duration_frames": 10,
         "scenes": [{ "start": 0, "duration": 10,

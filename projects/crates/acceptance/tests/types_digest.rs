@@ -2,10 +2,7 @@
 //! Owner: OpenCut. Upstream keeps production code and public contracts only.
 //! This file is the authoritative detailed regression for that unit.
 
-use media_types::*;
-
-
-    use media_types::digest;
+use media_types::digest;
 
     /// Fixed vectors keep the format stable: a stored digest must still
     /// compare after the algorithm is touched.

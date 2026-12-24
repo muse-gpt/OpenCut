@@ -3,8 +3,7 @@
 //! The marker chain and byte-stuffing cases read the public `encode_nv12`
 //! output; the decoder oracle still uses the host WIC decoder, as upstream did.
 
-use media_codec::jpeg::DEFAULT_QUALITY;
-use media_codec::encode_nv12;
+use data_binary_jpeg::{DEFAULT_QUALITY, Error as JpegError, encode_nv12};
 
 /// A smooth NV12 frame: luma gradient, constant chroma.
 fn frame(width: u32, height: u32) -> Vec<u8> {
@@ -92,11 +91,11 @@ fn the_system_image_decoder_reads_the_stream_back() {
 #[test]
 fn odd_dimensions_are_rejected() {
     let error = encode_nv12(33, 32, &frame(34, 32), DEFAULT_QUALITY).expect_err("odd width must fail");
-    assert_eq!(error.code(), "invalid_input");
+    assert!(matches!(error, JpegError::OddDimensions), "unexpected error: {error}");
 }
 
 #[test]
 fn short_buffers_are_rejected() {
     let error = encode_nv12(16, 16, &[0u8; 10], DEFAULT_QUALITY).expect_err("truncated NV12 must fail");
-    assert_eq!(error.code(), "invalid_input");
+    assert!(matches!(error, JpegError::ShortNv12 { .. }), "unexpected error: {error}");
 }

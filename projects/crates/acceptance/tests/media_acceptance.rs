@@ -260,7 +260,7 @@ fn imports_image_roundtrip() {
             pixels.extend_from_slice(&[(x * 4) as u8, (y * 5) as u8, 0x40, 0xFF]);
         }
     }
-    media_codec::write_png(&path, width, height, &pixels).expect("write png");
+    data_binary_png::write_png(&path, width, height, &pixels).expect("write png");
 
     let mut media = MediaLibrary::new();
     let bitmap = media.image(path.to_str().unwrap(), DecodeLimits::unbounded()).expect("decode png");
@@ -308,7 +308,7 @@ fn imports_video_and_audio() {
         samples.push(value);
         samples.push(value);
     }
-    media_codec::write_wav(wav.to_str().unwrap(), &samples, media_types::SAMPLE_RATE).expect("wav");
+    data_binary_wav::write_wav(wav.to_str().unwrap(), &samples, media_types::SAMPLE_RATE).expect("wav");
 
     // 3. Import both in a film.
     let film = serde_json::json!({
@@ -743,7 +743,7 @@ fn a_silent_track_is_reported_against_the_stated_threshold() {
     std::fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("silence.wav");
     let zeros = vec![0i16; media_types::SAMPLE_RATE as usize * 2];
-    media_codec::write_wav(wav.to_str().unwrap(), &zeros, media_types::SAMPLE_RATE).expect("wav");
+    data_binary_wav::write_wav(wav.to_str().unwrap(), &zeros, media_types::SAMPLE_RATE).expect("wav");
     let out = dir.join("inspect-silent.mp4");
     let film = serde_json::json!({
         "width": 160, "height": 90, "fps": 15, "duration_frames": 30,

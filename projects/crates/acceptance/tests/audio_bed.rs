@@ -178,8 +178,9 @@ fn placed_voice_is_audible_and_positioned() {
         pitch: 330.0,
         beats: 1.0,
     }]);
+    let samples = media_voice::render(&song, 44_100.0).expect("render voice");
     let mut p = plan(Vec::new());
-    p.voice = vec![media_audio::VoicePlacement { song, at_frames: 15, volume: 0.9 }];
+    p.voice = vec![media_audio::VoicePlacement { samples, at_frames: 15, volume: 0.9 }];
     let bed = build_audio(&p, &mut MediaLibrary::new(), DecodeLimits::unbounded()).expect("bed");
     let start = 15 * 44_100 / 30;
     let region = &bed[start * 2..(start + 44_100 / 2) * 2];
@@ -286,7 +287,7 @@ fn clip_speed_resamples_the_source_clock() {
     std::fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("ramp.wav");
     let samples: Vec<i16> = (0..4_000).flat_map(|i| [i * 8, 0]).collect();
-    media_codec::write_wav(wav.to_str().unwrap(), &samples, 44_100).expect("wav");
+    data_binary_wav::write_wav(wav.to_str().unwrap(), &samples, 44_100).expect("wav");
     let src = wav.to_string_lossy().to_string();
 
     let first_sample = |speed: f32| {
@@ -325,7 +326,7 @@ fn clip_fades_ramp_linearly() {
     std::fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("constant.wav");
     let samples = vec![10_000i16; 44_100 * 2];
-    media_codec::write_wav(wav.to_str().unwrap(), &samples, 44_100).expect("wav");
+    data_binary_wav::write_wav(wav.to_str().unwrap(), &samples, 44_100).expect("wav");
     let src = wav.to_string_lossy().to_string();
 
     let bed = |fade_in: u32, fade_out: u32| {
