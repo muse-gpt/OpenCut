@@ -102,9 +102,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
-          with:
-            toolchain: nightly-2026-11-07
         with:
+          toolchain: nightly-2026-11-07
           targets: ${{ matrix.cross_target }}
 
       - name: Install pnpm
